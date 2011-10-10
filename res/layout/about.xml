@@ -14,9 +14,7 @@
 
 	<TextView
 			a:id="@+id/aboutTextView"
-			a:textSize="20dp"
 			a:text="@string/c_copyright"
-			style="@style/display_style"
-			a:gravity="center|top"/>
+			style="@style/about_style"/>
 
 </LinearLayout>
