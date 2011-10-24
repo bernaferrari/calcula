@@ -36,8 +36,10 @@ public class CursorDragProcessor implements SimpleOnDragListener.DragProcessor{
 			String text = ((DirectionDragButton) dragButton).getText(dragDirection);
 			if ("◀◀".equals(text)) {
 				cursorControl.setCursorOnStart();
+				result = true;
 			} else if ("▶▶".equals(text)) {
 				cursorControl.setCursorOnEnd();
+				result = true;
 			}
 		}
 
