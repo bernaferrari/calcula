@@ -6,8 +6,8 @@
 
 package org.solovyev.android.calculator.model;
 
+import jscl.math.operator.Operator;
 import org.jetbrains.annotations.NotNull;
-import org.solovyev.common.math.MathEntity;
 import org.solovyev.common.math.MathRegistry;
 
 import java.util.HashMap;
@@ -18,7 +18,7 @@ import java.util.Map;
  * Date: 11/17/11
  * Time: 11:29 PM
  */
-public class AndroidOperatorsMathRegistry<T extends MathEntity> extends AndroidMathRegistryImpl<T> {
+public class AndroidOperatorsMathRegistry extends AndroidMathRegistryImpl<Operator> {
 
 	@NotNull
 	private static final Map<String, String> substitutes = new HashMap<String, String>();
@@ -34,7 +34,7 @@ public class AndroidOperatorsMathRegistry<T extends MathEntity> extends AndroidM
 	@NotNull
 	private static final String OPERATOR_DESCRIPTION_PREFIX = "c_op_description_";
 
-	protected AndroidOperatorsMathRegistry(@NotNull MathRegistry<T> functionsRegistry) {
+	protected AndroidOperatorsMathRegistry(@NotNull MathRegistry<Operator> functionsRegistry) {
 		super(functionsRegistry, OPERATOR_DESCRIPTION_PREFIX);
 	}
 
