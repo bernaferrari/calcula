@@ -35,8 +35,6 @@ public class HelpActivity extends TabActivity {
 		createTab(tabHost, "screens", R.string.c_screens, HelpScreensActivity.class);
 
 		tabHost.setCurrentTab(0);
-
-
 	}
 
 	private void createTab(@NotNull TabHost tabHost,
@@ -49,8 +47,7 @@ public class HelpActivity extends TabActivity {
 		final Intent intent = new Intent().setClass(this, activityClass);
 
 		// Initialize a TabSpec for each tab and add it to the TabHost
-		spec = tabHost.newTabSpec(tabId).setIndicator(getString(tabCaptionId))
-				.setContent(intent);
+		spec = tabHost.newTabSpec(tabId).setIndicator(getString(tabCaptionId)).setContent(intent);
 
 		tabHost.addTab(spec);
 	}
