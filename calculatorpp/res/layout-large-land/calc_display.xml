@@ -6,11 +6,23 @@
   ~ or visit http://se.solovyev.org
   -->
 
-<org.solovyev.android.calculator.AndroidCalculatorDisplayView
-		xmlns:a="http://schemas.android.com/apk/res/android"
-		a:id="@+id/calculatorDisplay"
-		style="@style/display_style"
-		a:inputType="textMultiLine"
-		a:maxLines="3"
-		a:scrollHorizontally="false"
-		a:scrollbars="none"/>
+<LinearLayout xmlns:a="http://schemas.android.com/apk/res/android"
+              a:id="@+id/main_fragment_layout"
+              style="?fragmentLayoutStyle"
+              a:layout_width="match_parent"
+              a:layout_height="match_parent">
+
+    <TextView a:id="@+id/fragmentTitle"
+              a:layout_height="wrap_content"
+              a:layout_width="match_parent"
+              style="?fragmentTitleStyle"/>
+
+    <org.solovyev.android.calculator.AndroidCalculatorDisplayView
+            a:id="@+id/calculatorDisplay"
+            style="@style/display_style"
+            a:inputType="textMultiLine"
+            a:maxLines="3"
+            a:scrollHorizontally="false"
+            a:scrollbars="none"/>
+
+</LinearLayout>
