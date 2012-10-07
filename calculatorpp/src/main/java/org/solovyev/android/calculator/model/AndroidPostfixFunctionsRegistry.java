@@ -8,10 +8,7 @@ package org.solovyev.android.calculator.model;
 
 import jscl.math.operator.Operator;
 import org.jetbrains.annotations.NotNull;
-import org.solovyev.android.calculator.AbstractCalculatorMathRegistry;
-import org.solovyev.android.calculator.MathEntityDao;
-import org.solovyev.android.calculator.MathEntityPersistenceContainer;
-import org.solovyev.android.calculator.MathPersistenceEntity;
+import org.solovyev.android.calculator.*;
 import org.solovyev.common.JBuilder;
 import org.solovyev.common.math.MathRegistry;
 
@@ -51,7 +48,7 @@ public class AndroidPostfixFunctionsRegistry extends AbstractCalculatorMathRegis
 
     @Override
     public String getCategory(@NotNull Operator operator) {
-        for (AndroidOperatorsMathRegistry.Category category : AndroidOperatorsMathRegistry.Category.values()) {
+        for (OperatorCategory category : OperatorCategory.values()) {
             if ( category.isInCategory(operator) ) {
                 return category.name();
             }
