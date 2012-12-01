@@ -9,11 +9,11 @@
                   a:layout_width="match_parent"
                   a:layout_height="0dp">
 
-        <include layout="@layout/widget_seven_digit_button"/>
-        <include layout="@layout/widget_eight_digit_button"/>
-        <include layout="@layout/widget_nine_digit_button"/>
-        <include layout="@layout/widget_multiplication_button"/>
-		<include layout="@layout/widget_erase_button"/>
+        <include layout="@layout/cpp_simple_seven_digit_button"/>
+        <include layout="@layout/cpp_simple_eight_digit_button"/>
+        <include layout="@layout/cpp_simple_nine_digit_button"/>
+        <include layout="@layout/cpp_simple_multiplication_button"/>
+		<include layout="@layout/cpp_simple_erase_button"/>
 
     </LinearLayout>
 
@@ -21,11 +21,11 @@
                   a:layout_width="match_parent"
                   a:layout_height="0dp">
 
-        <include layout="@layout/widget_four_digit_button"/>
-        <include layout="@layout/widget_five_digit_button"/>
-        <include layout="@layout/widget_six_digit_button"/>
-        <include layout="@layout/widget_division_button"/>
-		<include layout="@layout/widget_percent_button"/>
+        <include layout="@layout/cpp_simple_four_digit_button"/>
+        <include layout="@layout/cpp_simple_five_digit_button"/>
+        <include layout="@layout/cpp_simple_six_digit_button"/>
+        <include layout="@layout/cpp_simple_division_button"/>
+		<include layout="@layout/cpp_simple_percent_button"/>
 
 	</LinearLayout>
 
@@ -33,22 +33,22 @@
                   a:layout_width="match_parent"
                   a:layout_height="0dp">
 
-        <include layout="@layout/widget_one_digit_button"/>
-        <include layout="@layout/widget_two_digit_button"/>
-        <include layout="@layout/widget_three_digit_button"/>
-        <include layout="@layout/widget_plus_button"/>
-		<include layout="@layout/widget_power_button"/>
+        <include layout="@layout/cpp_simple_one_digit_button"/>
+        <include layout="@layout/cpp_simple_two_digit_button"/>
+        <include layout="@layout/cpp_simple_three_digit_button"/>
+        <include layout="@layout/cpp_simple_plus_button"/>
+		<include layout="@layout/cpp_simple_power_button"/>
     </LinearLayout>
 
     <LinearLayout a:layout_weight="1"
                   a:layout_width="match_parent"
                   a:layout_height="0dp">
 
-        <include layout="@layout/widget_round_brackets_button"/>
-        <include layout="@layout/widget_zero_digit_button"/>
-        <include layout="@layout/widget_dot_button"/>
-        <include layout="@layout/widget_subtraction_button"/>
-		<include layout="@layout/widget_app_button"/>
+        <include layout="@layout/cpp_simple_round_brackets_button"/>
+        <include layout="@layout/cpp_simple_zero_digit_button"/>
+        <include layout="@layout/cpp_simple_dot_button"/>
+        <include layout="@layout/cpp_simple_subtraction_button"/>
+		<include layout="@layout/cpp_simple_app_button"/>
 
 	</LinearLayout>
 
