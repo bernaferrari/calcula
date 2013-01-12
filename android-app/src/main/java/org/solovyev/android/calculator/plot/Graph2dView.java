@@ -86,12 +86,12 @@ public class Graph2dView extends View implements GraphView {
 
     @Override
     public void init(@NotNull FunctionViewDef functionViewDef) {
-        this.graphViewHelper = GraphViewHelper.newInstance(functionViewDef, Collections.<FunctionPlotDef>emptyList());
+        this.graphViewHelper = GraphViewHelper.newInstance(functionViewDef, Collections.<ArityPlotFunction>emptyList());
     }
 
-    public void setFunctionPlotDefs(@NotNull List<FunctionPlotDef> functionPlotDefs) {
+    public void setFunctionPlotDefs(@NotNull List<ArityPlotFunction> functionPlotDefs) {
 
-        for (FunctionPlotDef functionPlotDef: functionPlotDefs) {
+        for (ArityPlotFunction functionPlotDef: functionPlotDefs) {
             final int arity = functionPlotDef.getFunction().arity();
             if (arity != 0 && arity != 1) {
                 throw new IllegalArgumentException("Function must have arity 0 or 1 for 2d plot!");
@@ -348,15 +348,16 @@ public class Graph2dView extends View implements GraphView {
     private static StringBuilder b = new StringBuilder();
     private static char[] buf = new char[20];
 
-    private static StringBuilder format(float fv) {
+    private static StringBuilder format(final float value) {
         int pos = 0;
         boolean addDot = false;
-        int v = Math.round(fv * 100);
-        boolean isNeg = v < 0;
-        v = isNeg ? -v : v;
+
+        final boolean negative = value < 0;
+
+        int absValue = Math.round(Math.abs(value) * 100);
         for (int i = 0; i < 2; ++i) {
-            int digit = v % 10;
-            v /= 10;
+            int digit = absValue % 10;
+            absValue /= 10;
             if (digit != 0 || addDot) {
                 buf[pos++] = (char) ('0' + digit);
                 addDot = true;
@@ -365,14 +366,14 @@ public class Graph2dView extends View implements GraphView {
         if (addDot) {
             buf[pos++] = '.';
         }
-        if (v == 0) {
+        if (absValue == 0) {
             buf[pos++] = '0';
         }
-        while (v != 0) {
-            buf[pos++] = (char) ('0' + (v % 10));
-            v /= 10;
+        while (absValue != 0) {
+            buf[pos++] = (char) ('0' + (absValue % 10));
+            absValue /= 10;
         }
-        if (isNeg) {
+        if (negative) {
             buf[pos++] = '-';
         }
         b.setLength(0);
@@ -459,13 +460,16 @@ public class Graph2dView extends View implements GraphView {
             paint.setPathEffect(null);
         }
 
-        // AXIS
+        {
+            // AXIS
 
-        paint.setColor(graphViewHelper.getFunctionViewDef().getAxisColor());
-        if (drawYAxis) {
-            canvas.drawLine(x0, 0, x0, height, paint);
+            paint.setColor(graphViewHelper.getFunctionViewDef().getAxisColor());
+            if (drawYAxis) {
+                canvas.drawLine(x0, 0, x0, height, paint);
+            }
+            canvas.drawLine(0, y0, width, y0, paint);
         }
-        canvas.drawLine(0, y0, width, y0, paint);
+
 
         matrix.reset();
         matrix.preTranslate(-currentX, -currentY);
@@ -474,23 +478,29 @@ public class Graph2dView extends View implements GraphView {
 
         paint.setAntiAlias(false);
 
-        final List<FunctionPlotDef> functionPlotDefs = graphViewHelper.getFunctionPlotDefs();
+        {
+            //GRAPH
 
-        // create path once
-        final Path path = new Path();
+            final List<ArityPlotFunction> functionPlotDefs = graphViewHelper.getFunctionPlotDefs();
 
-        for (int i = 0; i < functionPlotDefs.size(); i++) {
-            final FunctionPlotDef fpd = functionPlotDefs.get(i);
-            computeGraph(fpd.getFunction(), minX, maxX, boundMinY, boundMaxY, graphs.get(i));
+            // create path once
+            final Path path = new Path();
 
-            graphToPath(graphs.get(i), path);
+            for (int i = 0; i < functionPlotDefs.size(); i++) {
+                final ArityPlotFunction fpd = functionPlotDefs.get(i);
+                computeGraph(fpd.getFunction(), minX, maxX, boundMinY, boundMaxY, graphs.get(i));
 
-            path.transform(matrix);
+                graphToPath(graphs.get(i), path);
 
-            fpd.getLineDef().applyToPaint(paint);
+                path.transform(matrix);
 
-            canvas.drawPath(path, paint);
+                AbstractCalculatorPlotFragment.applyToPaint(fpd.getLineDef(), paint);
+
+                canvas.drawPath(path, paint);
+            }
         }
+
+
         lastMinX = minX;
     }
 
