@@ -46,7 +46,7 @@ public final class ChooseModeWizardStep extends SherlockFragment {
 	*/
 
 	@Nullable
-	private Spinner layoutSpinner;
+	private Spinner modeSpinner;
 
 	private CalculatorMode mode;
 
@@ -72,17 +72,17 @@ public final class ChooseModeWizardStep extends SherlockFragment {
 	public void onViewCreated(View root, Bundle savedInstanceState) {
 		super.onViewCreated(root, savedInstanceState);
 
-		layoutSpinner = (Spinner) root.findViewById(R.id.wizard_mode_spinner);
+		modeSpinner = (Spinner) root.findViewById(R.id.wizard_mode_spinner);
 
 		final List<ModeListItem> listItems = new ArrayList<ModeListItem>();
 		for (CalculatorMode mode : CalculatorMode.values()) {
 			listItems.add(new ModeListItem(mode));
 		}
-		layoutSpinner.setAdapter(ListItemAdapter.newInstance(getActivity(), listItems));
+		modeSpinner.setAdapter(ListItemAdapter.newInstance(getActivity(), listItems));
 
 		final int position = Arrays.binarySearch(CalculatorMode.values(), mode);
 		if (position >= 0) {
-			layoutSpinner.setSelection(position);
+			modeSpinner.setSelection(position);
 		}
 	}
 
@@ -90,8 +90,8 @@ public final class ChooseModeWizardStep extends SherlockFragment {
 	CalculatorMode getSelectedMode() {
 		CalculatorMode mode = getDefaultMode();
 
-		if (layoutSpinner != null) {
-			final int position = layoutSpinner.getSelectedItemPosition();
+		if (modeSpinner != null) {
+			final int position = modeSpinner.getSelectedItemPosition();
 
 			if (position >= 0 && position < CalculatorMode.values().length) {
 				mode = CalculatorMode.values()[position];
