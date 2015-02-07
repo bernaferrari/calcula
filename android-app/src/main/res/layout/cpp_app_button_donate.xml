@@ -25,5 +25,4 @@
 <ImageButton xmlns:a="http://schemas.android.com/apk/res/android"
 			 a:id="@id/cpp_button_like"
 			 a:src="@drawable/kb_share"
-			 style="?cpp_control_image_button_style"
-			 a:onClick="likeButtonClickHandler"/>
+			 style="?cpp_control_image_button_style"/>
