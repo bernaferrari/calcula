@@ -50,5 +50,8 @@
 	<Preference
 		a:title="@string/prefs_onscreen_title"
 		a:key="screen-onscreen" />
+	<Preference
+		a:title="@string/prefs_widget_title"
+		a:key="screen-widget" />
 
 </PreferenceScreen>
