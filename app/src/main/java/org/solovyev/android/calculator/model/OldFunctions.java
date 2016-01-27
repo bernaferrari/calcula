@@ -23,14 +23,16 @@
 package org.solovyev.android.calculator.model;
 
 import android.text.TextUtils;
+
 import org.simpleframework.xml.ElementList;
 import org.simpleframework.xml.Root;
 import org.solovyev.android.calculator.PersistedEntitiesContainer;
 import org.solovyev.android.calculator.function.CppFunction;
 
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
+
+import javax.annotation.Nonnull;
 
 @Root(name = "Functions")
 public class OldFunctions implements PersistedEntitiesContainer<OldFunction> {
@@ -46,7 +48,7 @@ public class OldFunctions implements PersistedEntitiesContainer<OldFunction> {
     @Nonnull
     public static List<CppFunction> toCppFunctions(@Nonnull OldFunctions oldFunctions) {
         final List<CppFunction> functions = new ArrayList<>();
-        for (OldFunction oldFunction : oldFunctions.getEntities()) {
+        for (OldFunction oldFunction : oldFunctions.functions) {
             final String name = oldFunction.getName();
             final String body = oldFunction.getContent();
             if (TextUtils.isEmpty(name) || TextUtils.isEmpty(body)) {
