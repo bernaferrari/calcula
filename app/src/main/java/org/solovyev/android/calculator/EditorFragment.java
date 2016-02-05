@@ -22,28 +22,17 @@
 
 package org.solovyev.android.calculator;
 
-import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.support.v4.app.Fragment;
-import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
-import android.view.View;
-import android.view.ViewGroup;
-
+import android.view.*;
+import butterknife.Bind;
+import butterknife.ButterKnife;
 import org.solovyev.android.calculator.view.NumeralBaseConverterDialog;
 
+import javax.annotation.Nonnull;
 import javax.inject.Inject;
 
-import static org.solovyev.android.calculator.App.cast;
-
-public class EditorFragment extends Fragment {
-
-    private FragmentUi ui;
-
-    private EditorView editorView;
+public class EditorFragment extends BaseFragment {
 
     @Inject
     Editor editor;
@@ -51,57 +40,38 @@ public class EditorFragment extends Fragment {
     SharedPreferences preferences;
     @Inject
     ActivityLauncher launcher;
-
-    public EditorFragment() {
-    }
-
-    @Override
-    public void onAttach(Activity activity) {
-        super.onAttach(activity);
-    }
+    @Bind(R.id.calculator_editor)
+    EditorView editorView;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        cast(getActivity().getApplication()).getComponent().inject(this);
-
-        final Preferences.Gui.Layout layout = Preferences.Gui.getLayout(preferences);
-        if (!layout.optimized) {
-            ui = new FragmentUi(R.layout.cpp_app_editor_mobile, R.string.editor);
-        } else {
-            ui = new FragmentUi(R.layout.cpp_app_editor, R.string.editor);
-        }
-
-        ui.onCreate(this);
         setHasOptionsMenu(true);
     }
 
     @Override
-    public void onViewCreated(View view, Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
+    protected void inject(@Nonnull AppComponent component) {
+        super.inject(component);
+        component.inject(this);
+    }
 
-        ui.onViewCreated(this, view);
-
-        editorView = (EditorView) view.findViewById(R.id.calculator_editor);
-        editor.setView(editorView);
+    @Nonnull
+    @Override
+    protected FragmentUi createUi() {
+        final Preferences.Gui.Layout layout = Preferences.Gui.getLayout(preferences);
+        if (!layout.optimized) {
+            return new FragmentUi(R.layout.cpp_app_editor_mobile, R.string.editor);
+        } else {
+            return new FragmentUi(R.layout.cpp_app_editor, R.string.editor);
+        }
     }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        return ui.onCreateView(this, inflater, container);
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        this.ui.onResume(this);
-    }
-
-    @Override
-    public void onPause() {
-        this.ui.onPause(this);
-        super.onPause();
+        final View view = super.onCreateView(inflater, container, savedInstanceState);
+        ButterKnife.bind(this, view);
+        editor.setView(editorView);
+        return view;
     }
 
     @Override
@@ -112,17 +82,6 @@ public class EditorFragment extends Fragment {
     }
 
     @Override
-    public void onDestroy() {
-        ui.onDestroy(this);
-        super.onDestroy();
-    }
-
-    @Override
-    public void onDetach() {
-        super.onDetach();
-    }
-
-	@Override
     public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
         inflater.inflate(R.menu.main, menu);
     }
