@@ -22,10 +22,8 @@
 
 package org.solovyev.common.math;
 
-import org.solovyev.common.JPredicate;
 
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 
 public interface MathEntity {
 
@@ -42,18 +40,4 @@ public interface MathEntity {
     boolean isIdDefined();
 
     void copy(@Nonnull MathEntity that);
-
-    class Finder<T extends MathEntity> implements JPredicate<T> {
-
-        @Nonnull
-        private final String name;
-
-        public Finder(@Nonnull String name) {
-            this.name = name;
-        }
-
-        public boolean apply(@Nullable T entity) {
-            return entity != null && name.equals(entity.getName());
-        }
-    }
 }
