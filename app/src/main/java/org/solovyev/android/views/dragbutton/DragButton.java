@@ -9,7 +9,7 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.widget.Button;
 
-public class DragButton extends Button {
+public class DragButton extends Button implements DragView {
     @NonNull
     private final DragGestureDetector dragDetector = new DragGestureDetector(this);
 
@@ -41,10 +41,12 @@ public class DragButton extends Button {
         return super.onTouchEvent(event);
     }
 
+    @Override
     public void setOnDragListener(@Nullable DragListener listener) {
         dragDetector.setListener(listener);
     }
 
+    @Override
     public void setVibrateOnDrag(boolean vibrateOnDrag) {
         dragDetector.setVibrateOnDrag(vibrateOnDrag);
     }
