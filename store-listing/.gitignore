@@ -5,6 +5,6 @@ canvas-probe.png
 play-staging/
 .play-api.env
 
-# Other locales' raw captures regenerate from capture.tour.mjs
+# Other locales' raw captures regenerate from capture.tour.ts
 /*/raw/
 !/en-US/raw/

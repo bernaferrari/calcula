@@ -1,5 +1,9 @@
-Calcula unisce i calcoli quotidiani alle funzioni scientifiche in una tastiera personalizzabile. Scorri un tasto per accedere a seno, coseno, logaritmi, radici e altro.
+Scorri verso l’alto o verso il basso su un tasto numerico per usare seno, coseno, logaritmi, potenze e radici. I nomi delle funzioni sono visibili direttamente sui tasti.
 
-Visualizza i risultati mentre scrivi, riusa la cronologia, traccia grafici e converti unità. Personalizza colori e tasti e usa costanti, memorie e modalità programmatore, statistica o RPN. Il layout si adatta a telefoni e tablet e il widget tiene la calcolatrice a portata di mano.
+Vedi il risultato mentre digiti. Modifica le espressioni come testo, annulla le modifiche e riutilizza i risultati nella cronologia. Puoi aggiungere note e condividere i calcoli come testo.
 
-Senza pubblicità, account o tracciamento. I calcoli restano sul dispositivo.
+Traccia fino a sei funzioni o equazioni. Usa i cursori per variare i parametri e controlla le radici e i punti di massimo o minimo. Converti le unità e riporta il risultato nella calcolatrice.
+
+Personalizza i colori, le dimensioni dei tasti e le scorciatoie. Sono disponibili anche la modalità programmatore con operazioni bit a bit, gli strumenti statistici e la notazione polacca inversa (RPN).
+
+Calcula si adatta a telefoni e tablet e include un widget per la schermata Home di Android. Senza pubblicità, account o tracciamento. I calcoli restano sul tuo dispositivo.

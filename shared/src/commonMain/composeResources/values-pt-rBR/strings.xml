@@ -9,6 +9,11 @@
     <string name="error_domain">Indefinido para este valor</string>
     <string name="error_syntax">Expressão incompleta</string>
     <string name="error_overflow">Número grande demais</string>
+    <string name="error_time_limit">O cálculo demorou demais</string>
+    <string name="error_precision_limit">O cálculo precisa de mais precisão</string>
+    <string name="more_result_digits">Mais dígitos</string>
+    <string name="show_exact_result">Mostrar valor exato</string>
+    <string name="show_decimal_result">Mostrar valor decimal</string>
     <string name="tape_copy_result">Copiar resultado</string>
     <string name="tape_copy_decimal">Copiar valor decimal</string>
     <string name="tape_copy_exact">Copiar resultado exato</string>
@@ -18,6 +23,8 @@
     <string name="menu_settings">Configurações</string>
     <string name="more_options">Mais opções</string>
     <string name="menu_unit_converter">Conversor de unidades</string>
+    <string name="angle_degrees">DEG</string>
+    <string name="angle_radians">RAD</string>
     <string name="angle_toggle_description">Unidade de ângulo, toque para alternar</string>
     <string name="settings_appearance">Aparência</string>
     <string name="settings_haptics">Vibração ao tocar</string>
@@ -56,7 +63,7 @@
     <string name="settings_decimal_places">Casas decimais</string>
     <string name="settings_decimal_separator">Formato numérico</string>
     <string name="settings_show_tape">Mostrar cálculos recentes</string>
-    <string name="settings_show_tape_description">Manter a fita acima do resultado</string>
+    <string name="settings_show_tape_description">Mostrar o histórico de cálculos acima do resultado</string>
     <string name="settings_feedback">Feedback</string>
     <string name="settings_sounds">Sons das teclas</string>
     <string name="settings_sounds_description">Um clique suave a cada toque</string>

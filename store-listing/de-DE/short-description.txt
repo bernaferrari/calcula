@@ -1,1 +1,1 @@
-Wissenschaftlicher Rechner mit Graphen, Verlauf und Einheitenumrechnung
+Wissenschaftlicher Rechner mit Wischfunktionen, Graphen und Einheitenumrechnung

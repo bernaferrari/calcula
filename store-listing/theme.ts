@@ -1,12 +1,20 @@
 // Calcula: flat card colors that bleed into their neighbours, one giant math glyph per card, the redrawn sin key,
 // and frames whose bezel and corners scale with the captured screen.
+import type {Theme, ThemeContext} from 'screenshot-studio';
+import {markup} from 'screenshot-studio/shapes';
+
+/**
+ * What a card can set: its giant math glyph, and the alt text of the enlarged sin key (which shows it). A README panel
+ * card names each panel by its device's role in copy.json: `graph` is that panel's headline, `graphCaption` its line below.
+ */
+type Fields = {glyph?: string; key?: string; [panel: string]: string | undefined};
 
 /**
  * The wave is drawn in panorama coordinates (all cards side by side) and each card shows its own
  * window, so the stroke meets itself exactly at every seam. The area under the curve is a shared
  * ground; the card colors sit above it. Units are canvas pixels.
  */
-function brand(main) {
+function brand(main: HTMLElement) {
   const node = document.createElement('div');
   node.className = 'brand';
   node.dataset.checkBounds = '';
@@ -15,7 +23,7 @@ function brand(main) {
 }
 
 /** The sin/7 key, redrawn as vector type with the app's font and the capture's sampled colors so it stays sharp when enlarged. */
-function key(main, alt) {
+function key(main: HTMLElement, alt: string) {
   const node = document.createElement('figure');
   node.className = 'key';
   node.style.margin = '0';
@@ -23,6 +31,22 @@ function key(main, alt) {
   node.setAttribute('aria-label', alt);
   node.innerHTML = '<svg viewBox="0 0 244 226"><rect width="244" height="226" rx="40" fill="#F4E6D6"/><text x="122" y="33" font-size="30" fill="#8E8375" text-anchor="middle">sin</text><text x="122" y="142" font-size="86" fill="#3A3125" text-anchor="middle">7</text><circle cx="122" cy="203" r="4.5" fill="#8E8375"/></svg>';
   main.append(node);
+}
+
+/**
+ * README panels: one per device role, each with its headline and caption from copy.json, a wave of its own, and its
+ * device moved inside. `kind` names the CSS classes (`tools-feature`, `tools-title`, `tools-caption`, `tools-wave`).
+ */
+function panels({main, slide}: ThemeContext<Fields>, kind: string, section: string, names: string[], wave: string) {
+  for (const name of names) {
+    const card = document.createElement('section');
+    card.className = `${section} ${name}-${section.split('-')[1]}`;
+    card.append(Object.assign(markup(slide[name] || ''), {className: `markup ${kind}-title`}),
+      Object.assign(markup(slide[`${name}Caption`] || ''), {className: `markup ${kind}-caption`}));
+    card.insertAdjacentHTML('beforeend', `<svg class="${kind}-wave" viewBox="0 0 2400 1260" aria-hidden="true"><path d="${wave}"/></svg>`);
+    card.append(main.querySelector(`.device.${name}`)!);
+    main.append(card);
+  }
 }
 
 export default {
@@ -42,40 +66,26 @@ export default {
       `<rect width="${W}" height="${H}" fill="url(#minor)"/><rect width="${W}" height="${H}" fill="url(#major)"/>${gap}`;
   },
 
-  compose({kind, index, slide, main}) {
+  compose(context) {
+    const {kind, index, slide, main} = context;
     if (slide.layout === 'big-screen-feature') {
-      main.insertAdjacentHTML('beforeend', `<section class="big-card history-card"><div class="big-title">More room<br>to think.</div><div class="big-caption">History beside your work.</div></section><section class="big-card graph-card"><div class="big-title">See the<br>bigger picture.</div><div class="big-caption">More space to explore a graph.</div></section>`);
-      for (const name of ['history', 'graph']) {
-        const card = main.querySelector(`.${name}-card`);
-        card.insertAdjacentHTML('beforeend', `<svg class="big-wave" viewBox="0 0 2400 1260" aria-hidden="true"><path d="M0 850 C220 850 330 615 600 670 S985 955 1210 850 S1530 610 1760 670 S2140 935 2400 790 V1260 H0 Z"/></svg>`);
-        card.append(main.querySelector(`.device.${name}`));
-      }
+      panels(context, 'big', 'big-card', ['history', 'graph'], 'M0 850 C220 850 330 615 600 670 S985 955 1210 850 S1530 610 1760 670 S2140 935 2400 790 V1260 H0 Z');
       return;
     }
     if (slide.layout === 'customize-feature') {
-      main.insertAdjacentHTML('beforeend', `<section class="custom-card appearance-card"><div class="custom-title">A look that<br>feels like you.</div><div class="custom-caption">Colors, themes and styles.</div></section><section class="custom-card shortcuts-card"><div class="custom-title">Your keys.<br>Your rules.</div><div class="custom-caption">Your favorites, a flick away.</div></section>`);
-      for (const name of ['appearance', 'shortcuts']) {
-        const card = main.querySelector(`.${name}-card`);
-        card.insertAdjacentHTML('beforeend', `<svg class="custom-wave" viewBox="0 0 2400 1260" aria-hidden="true"><path d="M0 820 C240 820 350 600 620 650 S980 940 1210 850 S1530 590 1760 650 S2140 935 2400 790 V1260 H0 Z"/></svg>`);
-        card.append(main.querySelector(`.device.${name}`));
-      }
+      panels(context, 'custom', 'custom-card', ['appearance', 'shortcuts'], 'M0 820 C240 820 350 600 620 650 S980 940 1210 850 S1530 590 1760 650 S2140 935 2400 790 V1260 H0 Z');
       return;
     }
     if (slide.identity) {
       // The README header follows the README cards exactly: one inset panel in Calcula's yellow with the white wave,
       // the name centred in the panel's ink, three real phones tilted and rising like the cards' phones.
       main.insertAdjacentHTML('afterbegin', `<section class="hero-panel"><svg class="hero-wave" viewBox="0 0 2400 1260" aria-hidden="true"><path d="M0 820 C240 820 350 600 620 650 S980 940 1210 850 S1530 590 1760 650 S2140 935 2400 790 V1260 H0 Z"/></svg></section>`);
-      const panel = main.querySelector('.hero-panel');
+      const panel = main.querySelector('.hero-panel')!;
       for (const device of main.querySelectorAll('.device')) panel.append(device);
       return;
     }
     if (slide.layout === 'tools') {
-      main.insertAdjacentHTML('beforeend', `<section class="tools-feature graph-feature"><div class="tools-title">Watch it<br>take shape.</div><div class="tools-caption">Plot anything. Drag a parameter.<br>See it move.</div></section><section class="tools-feature convert-feature"><div class="tools-title">From °C<br>to °F.</div><div class="tools-caption">Units, converted<br>as you type.</div></section><section class="tools-feature programmer-feature"><div class="tools-title">Hex,<br>sorted.</div><div class="tools-caption">Programmer mode with<br>bits, shifts and bases.</div></section>`);
-      for (const name of ['graph', 'convert', 'programmer']) {
-        const card = main.querySelector(`.${name}-feature`);
-        card.insertAdjacentHTML('beforeend', `<svg class="tools-wave" viewBox="0 0 2400 1260" aria-hidden="true"><path d="M0 760 C200 600 400 600 600 760 S1000 920 1200 760 S1600 600 1800 760 S2200 920 2400 760 V1260 H0 Z"/></svg>`);
-        card.append(main.querySelector(`.device.${name}`));
-      }
+      panels(context, 'tools', 'tools-feature', ['graph', 'convert', 'programmer'], 'M0 760 C200 600 400 600 600 760 S1000 920 1200 760 S1600 600 1800 760 S2200 920 2400 760 V1260 H0 Z');
       return;
     }
     if (kind === 'icon') {
@@ -99,4 +109,4 @@ export default {
       main.append(glyph);
     }
   }
-};
+} satisfies Theme<Fields>;

@@ -1,1 +1,1 @@
-Calculadora científica com gráficos, histórico e conversão de unidades
+Calculadora científica com atalhos por gesto, gráficos e conversão de unidades

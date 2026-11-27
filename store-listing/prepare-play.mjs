@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import sharp from 'sharp';
 // Screenshot Studio comes from the package (npx screenshot-studio); its CLI is also its library.
 const studio = process.env.SCREENSHOT_STUDIO || path.join(homedir(), 'Documents/screenshot-studio/studio/studio.cjs');
-const {cardsFor, devicesFor, outputFile, nodesFile, readJson} = createRequire(import.meta.url)(studio);
+const {cardsFor, devicesFor, outputFile, nodesFile, readJson, loadListing} = createRequire(import.meta.url)(studio);
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -31,10 +31,18 @@ try {
     if (!listing[key]?.trim() || [...listing[key]].length > max) errors.push(`Missing or invalid listing ${key} (maximum ${max} characters)`);
   }
 } catch { errors.push('Missing or unreadable listing.json'); }
-for (const [key, fields] of Object.entries(base)) for (const field of Object.keys(fields)) {
-  if (!copy[key]?.[field]?.trim()) errors.push(`Missing translation: ${key}.${field}`);
+const {galleries: gallery, profiles} = loadListing(root);
+const translatedCards = new Set(
+  Object.keys(gallery)
+    .filter(kind => !profiles[kind]?.defaultLocaleOnly || locale === config.defaultLocale)
+    .flatMap(kind => cardsFor(gallery, kind).map(card => card.feature)),
+);
+for (const [key, fields] of Object.entries(base)) {
+  if (!translatedCards.has(key)) continue;
+  for (const field of Object.keys(fields)) {
+    if (!copy[key]?.[field]?.trim()) errors.push(`Missing translation: ${key}.${field}`);
+  }
 }
-const gallery = await read(path.join(root, 'gallery.json'));
 const files = [];
 const names = {phone:'phoneScreenshots', tablet7:'sevenInchScreenshots', tablet10:'tenInchScreenshots'};
 for (const kind of Object.keys(names)) {

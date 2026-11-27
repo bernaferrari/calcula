@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Calcula</string>
     <string name="theme_system">Système</string>
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>
@@ -8,6 +9,11 @@
     <string name="error_domain">Non défini pour cette valeur</string>
     <string name="error_syntax">Expression incomplète</string>
     <string name="error_overflow">Nombre trop grand</string>
+    <string name="error_time_limit">Le calcul a pris trop de temps</string>
+    <string name="error_precision_limit">Le calcul nécessite une précision accrue</string>
+    <string name="more_result_digits">Plus de chiffres</string>
+    <string name="show_exact_result">Afficher la valeur exacte</string>
+    <string name="show_decimal_result">Afficher la valeur décimale</string>
     <string name="tape_copy_result">Copier le résultat</string>
     <string name="tape_copy_decimal">Copier la valeur décimale</string>
     <string name="tape_copy_exact">Copier le résultat exact</string>
@@ -17,6 +23,8 @@
     <string name="menu_settings">Paramètres</string>
     <string name="more_options">Plus d’options</string>
     <string name="menu_unit_converter">Convertisseur d’unités</string>
+    <string name="angle_degrees">DEG</string>
+    <string name="angle_radians">RAD</string>
     <string name="angle_toggle_description">Unité d’angle, touchez pour changer</string>
     <string name="settings_appearance">Apparence</string>
     <string name="settings_haptics">Retour haptique</string>
@@ -55,7 +63,7 @@
     <string name="settings_decimal_places">Décimales</string>
     <string name="settings_decimal_separator">Format des nombres</string>
     <string name="settings_show_tape">Afficher les calculs récents</string>
-    <string name="settings_show_tape_description">Garder le ruban au-dessus du résultat</string>
+    <string name="settings_show_tape_description">Afficher l’historique des calculs au-dessus du résultat</string>
     <string name="settings_feedback">Sensations</string>
     <string name="settings_sounds">Sons des touches</string>
     <string name="settings_sounds_description">Un léger clic à chaque appui</string>
@@ -83,6 +91,7 @@
     <string name="about_source_body">Open source sur GitHub</string>
     <string name="about_feedback">Envoyer un avis</string>
     <string name="about_story">Calcula est issu de Calculator++, la calculatrice à glissement de touches lancée par Sergey Solovyev en 2011. Elle a été reconstruite de zéro : calcul décimal exact, un ruban papier réutilisable et des touches qui cachent une deuxième et une troisième fonction sous votre pouce.</string>
+    <string name="about_story_author">Bernardo Ferrari</string>
     <string name="about_elsewhere">Ailleurs</string>
     <string name="about_privacy">Pas de publicité, pas de compte, pas de pistage. Les calculs sont effectués sur votre appareil.</string>
     <string name="about_privacy_policy">Politique de confidentialité</string>

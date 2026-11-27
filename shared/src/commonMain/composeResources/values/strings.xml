@@ -63,7 +63,7 @@
     <string name="settings_decimal_places">Decimal places</string>
     <string name="settings_decimal_separator">Number format</string>
     <string name="settings_show_tape">Show recent calculations</string>
-    <string name="settings_show_tape_description">Keep the tape above the result</string>
+    <string name="settings_show_tape_description">Show calculation history above the result</string>
     <string name="settings_feedback">Feedback</string>
     <string name="settings_sounds">Key sounds</string>
     <string name="settings_sounds_description">A soft click on every press</string>

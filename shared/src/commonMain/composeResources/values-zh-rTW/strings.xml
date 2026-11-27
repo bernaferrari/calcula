@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Calcula</string>
     <string name="theme_system">跟隨系統</string>
     <string name="theme_light">淺色</string>
     <string name="theme_dark">深色</string>
@@ -8,6 +9,11 @@
     <string name="error_domain">此值無定義</string>
     <string name="error_syntax">運算式不完整</string>
     <string name="error_overflow">數字過大</string>
+    <string name="error_time_limit">計算時間過長</string>
+    <string name="error_precision_limit">此計算需要更高精度</string>
+    <string name="more_result_digits">顯示更多位數</string>
+    <string name="show_exact_result">顯示精確值</string>
+    <string name="show_decimal_result">顯示小數</string>
     <string name="tape_copy_result">複製結果</string>
     <string name="tape_copy_decimal">複製小數值</string>
     <string name="tape_copy_exact">複製精確結果</string>
@@ -17,6 +23,8 @@
     <string name="menu_settings">設定</string>
     <string name="more_options">更多選項</string>
     <string name="menu_unit_converter">單位換算</string>
+    <string name="angle_degrees">DEG</string>
+    <string name="angle_radians">RAD</string>
     <string name="angle_toggle_description">角度單位，輕觸切換</string>
     <string name="settings_appearance">外觀</string>
     <string name="settings_haptics">觸覺回饋</string>
@@ -55,7 +63,7 @@
     <string name="settings_decimal_places">小數位數</string>
     <string name="settings_decimal_separator">數字格式</string>
     <string name="settings_show_tape">顯示最近的計算</string>
-    <string name="settings_show_tape_description">在結果上方保留紙帶</string>
+    <string name="settings_show_tape_description">在結果上方顯示計算紀錄</string>
     <string name="settings_feedback">回饋</string>
     <string name="settings_sounds">按鍵音</string>
     <string name="settings_sounds_description">每次按鍵輕輕一響</string>
@@ -83,6 +91,7 @@
     <string name="about_source_body">在 GitHub 上開源</string>
     <string name="about_feedback">傳送意見</string>
     <string name="about_story">Calcula 源自 Sergey Solovyev 於 2011 年打造的滑動按鍵計算機 Calculator++。它從零重建：精確的十進位運算、可重複使用的紙帶紀錄，以及在拇指下藏著第二、第三個函數的按鍵。</string>
+    <string name="about_story_author">Bernardo Ferrari</string>
     <string name="about_elsewhere">其他地方</string>
     <string name="about_privacy">無廣告、無帳戶、無追蹤。計算在你的裝置上完成。</string>
     <string name="about_privacy_policy">隱私權政策</string>

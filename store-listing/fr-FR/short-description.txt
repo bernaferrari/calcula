@@ -1,1 +1,1 @@
-Calculatrice scientifique avec graphiques, historique et conversions
+Calculatrice scientifique avec raccourcis gestuels, courbes et conversion

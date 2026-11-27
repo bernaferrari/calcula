@@ -13,6 +13,8 @@
 		<string>pt-BR</string>
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
+		<string>ko</string>
+		<string>id</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Calcula</string>

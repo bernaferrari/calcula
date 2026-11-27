@@ -14,15 +14,23 @@ import androidx.compose.runtime.Composable
 import com.bernaferrari.calculator.ui.calculator.Separators
 import kotlinx.browser.localStorage
 
-private fun localeDecimal(): String = js("(1.1).toLocaleString().charAt(1)")
-
-private fun localeGrouping(): String = js("(1000).toLocaleString().replace(/[0-9]/g, '').charAt(0) || ','")
+// Some locales, including Spanish and Italian, only group numbers from five digits.
+private fun localeSeparators(): String = js(
+    """{
+        const parts = new Intl.NumberFormat().formatToParts(10000.1);
+        const decimal = parts.find(part => part.type === 'decimal').value;
+        const grouping = parts.find(part => part.type === 'group')?.value ?? ' ';
+        return decimal + grouping;
+    }""",
+)
 
 private fun jsFormatDate(millis: Double): String =
     js("new Date(millis).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })")
 
-actual fun systemSeparators(): Separators =
-    Separators(decimal = localeDecimal().firstOrNull() ?: '.', grouping = localeGrouping().firstOrNull() ?: ',')
+actual fun systemSeparators(): Separators {
+    val separators = localeSeparators()
+    return Separators(decimal = separators[0], grouping = separators[1])
+}
 
 actual fun formatDate(epochMillis: Long): String = jsFormatDate(epochMillis.toDouble())
 
