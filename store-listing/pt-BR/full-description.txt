@@ -1,9 +1,9 @@
-Cada tecla faz mais.
+Deslize uma tecla numérica para cima ou para baixo para usar seno, cosseno, logaritmos, potências e raízes. Os nomes das funções aparecem nas próprias teclas.
 
-O Calcula reúne cálculos cotidianos e funções científicas em um teclado personalizável. Deslize as teclas para acessar seno, cosseno, logaritmos, raízes e muito mais.
+Veja o resultado enquanto digita. Edite expressões como texto, desfaça alterações e reutilize resultados do histórico. Você também pode adicionar notas e compartilhar cálculos como texto.
 
-Veja resultados enquanto digita, reutilize cálculos no histórico e compartilhe seu trabalho. Trace gráficos, explore parâmetros e converta unidades sem sair do aplicativo.
+Trace gráficos de até seis funções ou equações. Ajuste os parâmetros com controles deslizantes e encontre raízes e extremos. Converta unidades e leve o resultado de volta para a calculadora.
 
-Personalize cores e teclas, use constantes e memórias, ou explore os modos de programação, estatística e RPN. O layout se adapta a celulares e tablets, e o widget deixa a calculadora sempre à mão.
+Personalize as cores, o tamanho das teclas e os atalhos por gesto. O Calcula também oferece modo programador com operações bit a bit, ferramentas de estatística e notação polonesa reversa (RPN).
 
-Sem anúncios, contas ou rastreamento. Seus cálculos permanecem no dispositivo.
+A interface se adapta a celulares e tablets, e o widget do Android permite calcular pela tela inicial. Sem anúncios, contas ou rastreamento. Seus cálculos ficam no dispositivo.

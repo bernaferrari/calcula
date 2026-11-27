@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Calcula</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
@@ -8,6 +9,11 @@
     <string name="error_domain">Für diesen Wert nicht definiert</string>
     <string name="error_syntax">Unvollständiger Ausdruck</string>
     <string name="error_overflow">Zahl zu groß</string>
+    <string name="error_time_limit">Die Berechnung hat zu lange gedauert</string>
+    <string name="error_precision_limit">Die Berechnung benötigt mehr Genauigkeit</string>
+    <string name="more_result_digits">Mehr Stellen</string>
+    <string name="show_exact_result">Exakten Wert anzeigen</string>
+    <string name="show_decimal_result">Dezimalwert anzeigen</string>
     <string name="tape_copy_result">Ergebnis kopieren</string>
     <string name="tape_copy_decimal">Dezimalwert kopieren</string>
     <string name="tape_copy_exact">Exaktes Ergebnis kopieren</string>
@@ -17,6 +23,8 @@
     <string name="menu_settings">Einstellungen</string>
     <string name="more_options">Weitere Optionen</string>
     <string name="menu_unit_converter">Einheitenumrechner</string>
+    <string name="angle_degrees">DEG</string>
+    <string name="angle_radians">RAD</string>
     <string name="angle_toggle_description">Winkeleinheit, zum Wechseln tippen</string>
     <string name="settings_appearance">Darstellung</string>
     <string name="settings_haptics">Haptisches Feedback</string>
@@ -55,7 +63,7 @@
     <string name="settings_decimal_places">Nachkommastellen</string>
     <string name="settings_decimal_separator">Zahlenformat</string>
     <string name="settings_show_tape">Letzte Rechnungen anzeigen</string>
-    <string name="settings_show_tape_description">Den Papierstreifen über dem Ergebnis behalten</string>
+    <string name="settings_show_tape_description">Den Rechenverlauf über dem Ergebnis anzeigen</string>
     <string name="settings_feedback">Rückmeldung</string>
     <string name="settings_sounds">Tastentöne</string>
     <string name="settings_sounds_description">Ein leises Klicken bei jedem Tastendruck</string>
@@ -83,6 +91,7 @@
     <string name="about_source_body">Open Source auf GitHub</string>
     <string name="about_feedback">Feedback senden</string>
     <string name="about_story">Calcula ist aus Calculator++ hervorgegangen, dem Rechner mit Wischtasten, den Sergey Solovyev 2011 begann. Er wurde von Grund auf neu gebaut: exakte Dezimalrechnung, ein Papierstreifen zum Wiederverwenden und Tasten, die unter deinem Daumen eine zweite und dritte Funktion verbergen.</string>
+    <string name="about_story_author">Bernardo Ferrari</string>
     <string name="about_elsewhere">Anderswo</string>
     <string name="about_privacy">Keine Werbung, keine Konten, kein Tracking. Berechnungen werden auf deinem Gerät verarbeitet.</string>
     <string name="about_privacy_policy">Datenschutzerklärung</string>

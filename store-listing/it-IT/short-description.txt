@@ -1,1 +1,1 @@
-Calcolatrice scientifica con grafici, cronologia e conversioni
+Calcolatrice scientifica con scorciatoie a scorrimento, grafici e conversioni

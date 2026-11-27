@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Calcula</string>
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
@@ -8,6 +9,11 @@
     <string name="error_domain">No definido para este valor</string>
     <string name="error_syntax">Expresión incompleta</string>
     <string name="error_overflow">Número demasiado grande</string>
+    <string name="error_time_limit">El cálculo ha tardado demasiado</string>
+    <string name="error_precision_limit">El cálculo requiere mayor precisión</string>
+    <string name="more_result_digits">Más dígitos</string>
+    <string name="show_exact_result">Mostrar valor exacto</string>
+    <string name="show_decimal_result">Mostrar valor decimal</string>
     <string name="tape_copy_result">Copiar resultado</string>
     <string name="tape_copy_decimal">Copiar valor decimal</string>
     <string name="tape_copy_exact">Copiar resultado exacto</string>
@@ -17,6 +23,8 @@
     <string name="menu_settings">Ajustes</string>
     <string name="more_options">Más opciones</string>
     <string name="menu_unit_converter">Conversor de unidades</string>
+    <string name="angle_degrees">DEG</string>
+    <string name="angle_radians">RAD</string>
     <string name="angle_toggle_description">Unidad de ángulo, toca para cambiar</string>
     <string name="settings_appearance">Apariencia</string>
     <string name="settings_haptics">Respuesta háptica</string>
@@ -55,7 +63,7 @@
     <string name="settings_decimal_places">Decimales</string>
     <string name="settings_decimal_separator">Formato numérico</string>
     <string name="settings_show_tape">Mostrar cálculos recientes</string>
-    <string name="settings_show_tape_description">Mantener la cinta sobre el resultado</string>
+    <string name="settings_show_tape_description">Muestra el historial de cálculos encima del resultado</string>
     <string name="settings_feedback">Respuesta</string>
     <string name="settings_sounds">Sonidos de teclas</string>
     <string name="settings_sounds_description">Un clic suave en cada pulsación</string>
@@ -83,6 +91,7 @@
     <string name="about_source_body">Código abierto en GitHub</string>
     <string name="about_feedback">Enviar comentarios</string>
     <string name="about_story">Calcula nace de Calculator++, la calculadora de teclas deslizables que Sergey Solovyev creó en 2011. Está rehecha desde cero: matemática decimal exacta, una cinta de papel reutilizable y teclas que esconden una segunda y una tercera función bajo tu pulgar.</string>
+    <string name="about_story_author">Bernardo Ferrari</string>
     <string name="about_elsewhere">En otros sitios</string>
     <string name="about_privacy">Sin anuncios, sin cuentas, sin rastreo. Los cálculos se procesan en tu dispositivo.</string>
     <string name="about_privacy_policy">Política de privacidad</string>

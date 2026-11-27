@@ -1,6 +1,7 @@
 package com.bernaferrari.calculator.ui.calculator
 
 import com.bernaferrari.calculator.resources.*
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +78,7 @@ internal enum class Tone { Digit, Function, Operator, Equals }
 internal data class Alt(
     val label: String,
     val key: Key,
-    val description: String = label,
+    val description: StringResource? = null,
     /** Typed as is instead of [key]: a constant's value, a function of the person's own. */
     val insert: String? = null,
 ) {
@@ -89,7 +90,7 @@ internal data class Spec(
     val key: Key,
     val label: String,
     val tone: Tone,
-    val description: String = label,
+    val description: StringResource? = null,
     /** Flick up; also what the key becomes on the ƒ layer when [flips] is set. */
     val up: Alt? = null,
     /** Flick down; on the ƒ layer it is shown small under the function. */
@@ -124,47 +125,47 @@ internal fun keypadRows(
 ): List<List<Spec>> =
     listOf(
         listOf(
-            Spec(Key.CLEAR, "C", Tone.Function, "Clear"),
+            Spec(Key.CLEAR, "C", Tone.Function, Res.string.key_desc_clear),
             if (variable) Spec(
-                Key.VARIABLE, "x", Tone.Operator, "x",
+                Key.VARIABLE, "x", Tone.Operator,
                 up = Alt("y", Key.VARIABLE_Y),
-                down = nextParameter?.let { Alt(it.toString(), parameterKey(it), "parameter $it") },
+                down = nextParameter?.let { Alt(it.toString(), parameterKey(it)) },
                 flips = false,
-            ) else Spec(Key.PERCENT, "%", Tone.Function, "Percent"),
+            ) else Spec(Key.PERCENT, "%", Tone.Function, Res.string.key_desc_percent),
             // Backspace up top, by the operators and away from C, as on the old keypad.
             // Flick up to undo, down to redo; hold to clear.
-        Spec(Key.DELETE, "⌫", Tone.Function, "Backspace, hold to clear", up = Alt(undo, Key.UNDO), down = Alt(redo, Key.REDO), flips = false),
+        Spec(Key.DELETE, "⌫", Tone.Function, Res.string.converter_backspace, up = Alt(undo, Key.UNDO), down = Alt(redo, Key.REDO), flips = false),
             // 1/x is "1 ÷ x", and sits under × (xʸ) like its counterpart.
-            Spec(Key.DIVIDE, "÷", Tone.Operator, "Divide", up = Alt("1/x", Key.RECIPROCAL, "reciprocal")),
+            Spec(Key.DIVIDE, "÷", Tone.Operator, Res.string.key_desc_divide, up = Alt("1/x", Key.RECIPROCAL, Res.string.key_desc_reciprocal)),
         ),
         listOf(
-            Spec(Key.D7, "7", Tone.Digit, up = Alt("sin", Key.SIN), down = Alt("sin⁻¹", Key.ASIN, "arcsine")),
-            Spec(Key.D8, "8", Tone.Digit, up = Alt("cos", Key.COS), down = Alt("cos⁻¹", Key.ACOS, "arccosine")),
-            Spec(Key.D9, "9", Tone.Digit, up = Alt("tan", Key.TAN), down = Alt("tan⁻¹", Key.ATAN, "arctangent")),
-            Spec(Key.TIMES, "×", Tone.Operator, "Multiply", up = Alt("xʸ", Key.POWER, "power"), down = Alt("ʸ√x", Key.ROOT, "root")),
+            Spec(Key.D7, "7", Tone.Digit, up = Alt("sin", Key.SIN), down = Alt("sin⁻¹", Key.ASIN, Res.string.key_desc_asin)),
+            Spec(Key.D8, "8", Tone.Digit, up = Alt("cos", Key.COS), down = Alt("cos⁻¹", Key.ACOS, Res.string.key_desc_acos)),
+            Spec(Key.D9, "9", Tone.Digit, up = Alt("tan", Key.TAN), down = Alt("tan⁻¹", Key.ATAN, Res.string.key_desc_atan)),
+            Spec(Key.TIMES, "×", Tone.Operator, Res.string.key_desc_multiply, up = Alt("xʸ", Key.POWER, Res.string.key_desc_power), down = Alt("ʸ√x", Key.ROOT, Res.string.key_desc_root)),
         ),
         listOf(
-            Spec(Key.D4, "4", Tone.Digit, up = Alt("ln", Key.LN, "natural log"), down = Alt("eˣ", Key.EXP, "e to the power")),
-            Spec(Key.D5, "5", Tone.Digit, up = Alt("log", Key.LOG, "log base 10"), down = Alt("10ˣ", Key.POW10, "10 to the power")),
+            Spec(Key.D4, "4", Tone.Digit, up = Alt("ln", Key.LN, Res.string.key_desc_ln), down = Alt("eˣ", Key.EXP, Res.string.key_desc_exp)),
+            Spec(Key.D5, "5", Tone.Digit, up = Alt("log", Key.LOG, Res.string.key_desc_log), down = Alt("10ˣ", Key.POW10, Res.string.key_desc_pow10)),
             // The constants end the row.
-            Spec(Key.D6, "6", Tone.Digit, up = Alt("π", Key.PI, "pi"), down = Alt("e", Key.E, "Euler's number")),
-            Spec(Key.MINUS, "−", Tone.Operator, "Minus", down = if (rpn) Alt("±", Key.NEGATE, "change sign") else null, flips = false),
+            Spec(Key.D6, "6", Tone.Digit, up = Alt("π", Key.PI, Res.string.key_desc_pi), down = Alt("e", Key.E, Res.string.key_desc_e)),
+            Spec(Key.MINUS, "−", Tone.Operator, Res.string.key_desc_minus, down = if (rpn) Alt("±", Key.NEGATE, Res.string.key_desc_sign) else null, flips = false),
         ),
         listOf(
             // Each number carries its own power and root: 1 over x, x², √ on 2, x³, ∛ on 3.
-            Spec(Key.D1, "1", Tone.Digit, up = Alt("x!", Key.FACTORIAL, "factorial"), down = Alt("|x|", Key.ABS, "absolute value")),
-            Spec(Key.D2, "2", Tone.Digit, up = Alt("x²", Key.SQUARE, "squared"), down = Alt("√", Key.SQRT, "square root")),
-            Spec(Key.D3, "3", Tone.Digit, up = Alt("x³", Key.CUBE, "cubed"), down = Alt("∛", Key.CBRT, "cube root")),
-            Spec(Key.PLUS, "+", Tone.Operator, "Plus"),
+            Spec(Key.D1, "1", Tone.Digit, up = Alt("x!", Key.FACTORIAL, Res.string.key_desc_factorial), down = Alt("|x|", Key.ABS, Res.string.key_desc_abs)),
+            Spec(Key.D2, "2", Tone.Digit, up = Alt("x²", Key.SQUARE, Res.string.key_desc_square), down = Alt("√", Key.SQRT, Res.string.key_desc_sqrt)),
+            Spec(Key.D3, "3", Tone.Digit, up = Alt("x³", Key.CUBE, Res.string.key_desc_cube), down = Alt("∛", Key.CBRT, Res.string.key_desc_cbrt)),
+            Spec(Key.PLUS, "+", Tone.Operator, Res.string.key_desc_plus),
         ),
         listOf(
             // 0 under 2 and the point under 3, like a phone's dial pad; parentheses take the corner.
-            if (rpn) Spec(Key.PARENS, "x⇄y", Tone.Function, "Swap x and y", up = Alt("R↓", Key.LPAREN, "roll down"), down = Alt("R↑", Key.RPAREN, "roll up"), flips = false)
-            else Spec(Key.PARENS, "( )", Tone.Function, "Parentheses", up = Alt("(", Key.LPAREN, "open parenthesis"), down = Alt(")", Key.RPAREN, "close parenthesis"), flips = false),
+            if (rpn) Spec(Key.PARENS, "x⇄y", Tone.Function, Res.string.key_desc_swap, up = Alt("R↓", Key.LPAREN, Res.string.key_desc_roll_down), down = Alt("R↑", Key.RPAREN, Res.string.key_desc_roll_up), flips = false)
+            else Spec(Key.PARENS, "( )", Tone.Function, Res.string.key_desc_parens, up = Alt("(", Key.LPAREN, Res.string.key_desc_open_paren), down = Alt(")", Key.RPAREN, Res.string.key_desc_close_paren), flips = false),
             Spec(Key.D0, "0", Tone.Digit, up = Alt("00", Key.DOUBLE_ZERO), down = Alt("000", Key.TRIPLE_ZERO), flips = false),
-            Spec(Key.DOT, decimal.toString(), Tone.Digit, "Decimal point"),
-            if (rpn) Spec(Key.EQUALS, "↵", Tone.Equals, "Enter", icon = Icons.AutoMirrored.Rounded.KeyboardReturn)
-            else Spec(Key.EQUALS, "=", Tone.Equals, "Equals"),
+            Spec(Key.DOT, decimal.toString(), Tone.Digit, Res.string.key_desc_decimal),
+            if (rpn) Spec(Key.EQUALS, "↵", Tone.Equals, Res.string.key_desc_enter, icon = Icons.AutoMirrored.Rounded.KeyboardReturn)
+            else Spec(Key.EQUALS, "=", Tone.Equals, Res.string.key_desc_equals),
         ),
     )
 
@@ -177,7 +178,7 @@ internal val Spec.tapSlot: String get() = "$id.tap"
 /** A flick the person chose: a built-in function, or text to insert (a constant's value, `tip(`). Null removes the flick. */
 data class CustomFlick(val label: String, val key: Key? = null, val insert: String? = null)
 
-internal fun CustomFlick.toAlt() = Alt(label, key ?: Key.EQUALS, label, insert = insert)
+internal fun CustomFlick.toAlt() = Alt(label, key ?: Key.EQUALS, insert = insert)
 
 internal fun List<List<Spec>>.withFlicks(flicks: Map<String, CustomFlick?>): List<List<Spec>> =
     if (flicks.isEmpty()) this else {
@@ -193,10 +194,10 @@ internal fun List<List<Spec>>.withFlicks(flicks: Map<String, CustomFlick?>): Lis
             if (spec.tapSlot !in flicks) return@map flicked
             val tap = flicks[spec.tapSlot]
             when {
-                tap == null -> flicked.copy(blank = true, label = "", icon = null, description = "")
+                tap == null -> flicked.copy(blank = true, label = "", icon = null, description = null)
                 // The point follows the locale, as the shipped key does.
-                tap.key == Key.DOT -> flicked.copy(key = Key.DOT, label = point, description = "Decimal point", icon = null, insert = null)
-                else -> flicked.copy(key = tap.key ?: Key.EQUALS, label = tap.label, description = tap.label, icon = null, insert = tap.insert)
+                tap.key == Key.DOT -> flicked.copy(key = Key.DOT, label = point, description = Res.string.key_desc_decimal, icon = null, insert = null)
+                else -> flicked.copy(key = tap.key ?: Key.EQUALS, label = tap.label, description = null, icon = null, insert = tap.insert)
             }
         }
     }
@@ -381,10 +382,15 @@ private fun KeypadKey(
     val container by animateColorAsState(spec.containerColor(onLayer), label = "container")
     val content = spec.contentColor(onLayer)
     val isDelete = spec.key == Key.DELETE
+    val description = if (onLayer) {
+        spec.up!!.accessibleLabel()
+    } else {
+        spec.description?.let { stringResource(it) } ?: spec.label
+    }
     KeyCell(
         container = container,
         content = content,
-        description = if (onLayer) spec.up!!.description else spec.description,
+        description = description,
         haptics = haptics,
         // `=` answers with its own confirm/reject haptic once the result is known (↵ just pushes).
         pressHaptic = !spec.blank && (spec.key != Key.EQUALS || spec.icon != null),
@@ -398,8 +404,8 @@ private fun KeypadKey(
                 else -> onKey(spec.key)
             }
         },
-        up = spec.up?.let { Hint(it.label, it.description, enabled = !it.isInert(inert)) { fire(it) } },
-        down = spec.down?.let { Hint(it.label, it.description, enabled = !it.isInert(inert)) { fire(it) } },
+        up = spec.up?.let { Hint(it.label, it.accessibleLabel(), enabled = !it.isInert(inert)) { fire(it) } },
+        down = spec.down?.let { Hint(it.label, it.accessibleLabel(), enabled = !it.isInert(inert)) { fire(it) } },
         // On the ƒ layer the face already names both functions.
         hints = if (onLayer) FlickHints.NONE else hints,
         onLongClick = if (isDelete) ({ haptics.heavy(); onClearAll() }) else null,
@@ -443,7 +449,10 @@ private fun KeypadKey(
     }
 }
 
-private data class SciSpec(val key: Key, val label: String, val inverseLabel: String = label, val description: String = label)
+@Composable
+private fun Alt.accessibleLabel(): String = description?.let { stringResource(it) } ?: label
+
+private data class SciSpec(val key: Key, val label: String, val inverseLabel: String = label)
 
 /** Landscape has room for every function as its own key, beside the main keypad. */
 @Composable
@@ -456,7 +465,7 @@ fun ScientificGrid(
     modifier: Modifier = Modifier,
 ) {
     val rows = listOf(
-        listOf(SciSpec(Key.INVERSE, "INV", description = "Inverse functions"), SciSpec(Key.SQRT, "√", "∛"), SciSpec(Key.PI, "π")),
+        listOf(SciSpec(Key.INVERSE, "INV"), SciSpec(Key.SQRT, "√", "∛"), SciSpec(Key.PI, "π")),
         listOf(SciSpec(Key.SIN, "sin", "sin⁻¹"), SciSpec(Key.COS, "cos", "cos⁻¹"), SciSpec(Key.TAN, "tan", "tan⁻¹")),
         listOf(SciSpec(Key.LN, "ln", "eˣ"), SciSpec(Key.LOG, "log", "10ˣ"), SciSpec(Key.E, "e")),
         listOf(SciSpec(Key.POWER, "xʸ", "x⁻¹"), SciSpec(Key.SQUARE, "x²", "x³"), SciSpec(Key.FACTORIAL, "x!")),
@@ -473,12 +482,12 @@ fun ScientificGrid(
                     KeyCell(
                         container = MaterialTheme.colorScheme.surfaceContainer,
                         content = MaterialTheme.colorScheme.primary,
-                        description = "Angle unit",
+                        description = stringResource(Res.string.settings_angle_unit),
                         haptics = haptics,
                         onClick = onToggleAngle,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                        Text(if (angleUnit == AngleUnit.DEGREES) "DEG" else "RAD", style = ScientificStyle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(if (angleUnit == AngleUnit.DEGREES) Res.string.angle_degrees else Res.string.angle_radians), style = ScientificStyle, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -499,7 +508,11 @@ private fun ScientificKey(spec: SciSpec, inverse: Boolean, haptics: Haptics, onK
     KeyCell(
         container = container,
         content = content,
-        description = if (isInverseKey) (if (inverse) "Inverse functions on" else "Inverse functions off") else label,
+        description = if (isInverseKey) {
+            stringResource(if (inverse) Res.string.key_desc_inverse_on else Res.string.key_desc_inverse_off)
+        } else {
+            label
+        },
         haptics = haptics,
         onClick = { onKey(spec.key) },
         modifier = modifier,

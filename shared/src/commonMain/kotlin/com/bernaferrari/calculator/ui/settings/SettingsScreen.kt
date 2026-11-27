@@ -2,7 +2,6 @@ package com.bernaferrari.calculator.ui.settings
 
 import com.bernaferrari.calculator.ui.topBarInset
 import com.bernaferrari.calculator.ui.TopBar
-import androidx.compose.foundation.layout.Spacer
 import kotlinx.coroutines.flow.StateFlow
 import com.bernaferrari.calculator.domain.model.Notation
 import com.bernaferrari.calculator.ui.theme.hasStyles
@@ -17,13 +16,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BrightnessAuto
@@ -149,12 +145,11 @@ fun SettingsScreen(
             IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back)) }
             Text(stringResource(Res.string.settings_title), style = MaterialTheme.typography.titleLarge)
         }
-        // A plain scrolling column, not a lazy list: settings is short, and keeping every row
-        // composed means scrolling back up never rebuilds the swatches and tiny keypads.
-        Column(Modifier.widthIn(max = 640.dp).fillMaxSize().fadeBottomEdge(bottomInset + 12.dp).verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(topBarInset()))
-
-            run {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().fadeBottomEdge(bottomInset + 12.dp),
+            contentPadding = PaddingValues(top = topBarInset(), bottom = bottomInset + 32.dp),
+        ) {
+            item(key = "appearance") {
                 val palette = prefs.palette.orDefault()
                 SettingsSection(
                     stringResource(Res.string.settings_appearance),
@@ -192,116 +187,122 @@ fun SettingsScreen(
 
             // Three short groups, and every setting shows what it does: the options are pictures of
             // their own effect, so nobody has to go back to the keypad to see what changed.
-            SettingsSection(
-                stringResource(Res.string.settings_calculator),
-                listOf(
-                    { p ->
-                        PictureChoiceRow(
-                            p, stringResource(Res.string.settings_angle_unit),
-                            listOf(AngleUnit.DEGREES, AngleUnit.RADIANS), prefs.angleUnit,
-                            label = { stringResource(if (it == AngleUnit.DEGREES) Res.string.settings_degrees else Res.string.settings_radians) },
-                            onSelect = viewModel::setAngleUnit,
-                        ) { AnglePicture(radians = it == AngleUnit.RADIANS) }
-                    },
-                    { p ->
-                        PictureChoiceRow(
-                            p, stringResource(Res.string.settings_entry),
-                            listOf(false, true), prefs.rpn,
-                            label = { stringResource(if (it) Res.string.settings_entry_rpn else Res.string.settings_entry_algebraic) },
-                            onSelect = viewModel::setRpn,
-                            subtitle = stringResource(if (prefs.rpn) Res.string.settings_entry_rpn_summary else Res.string.settings_entry_algebraic_summary),
-                        ) { EntryPicture(rpn = it) }
-                    },
-                    { p ->
-                        SwitchRow(p, stringResource(Res.string.settings_show_tape), stringResource(Res.string.settings_show_tape_description), prefs.showHistory, viewModel::setShowHistory) {
-                            TapeThumbnail(prefs.showHistory)
-                        }
-                    },
-                ),
-            )
+            item(key = "calculator") {
+                SettingsSection(
+                    stringResource(Res.string.settings_calculator),
+                    listOf(
+                        { p ->
+                            PictureChoiceRow(
+                                p, stringResource(Res.string.settings_angle_unit),
+                                listOf(AngleUnit.DEGREES, AngleUnit.RADIANS), prefs.angleUnit,
+                                label = { stringResource(if (it == AngleUnit.DEGREES) Res.string.settings_degrees else Res.string.settings_radians) },
+                                onSelect = viewModel::setAngleUnit,
+                            ) { AnglePicture(radians = it == AngleUnit.RADIANS) }
+                        },
+                        { p ->
+                            PictureChoiceRow(
+                                p, stringResource(Res.string.settings_entry),
+                                listOf(false, true), prefs.rpn,
+                                label = { stringResource(if (it) Res.string.settings_entry_rpn else Res.string.settings_entry_algebraic) },
+                                onSelect = viewModel::setRpn,
+                                subtitle = stringResource(if (prefs.rpn) Res.string.settings_entry_rpn_summary else Res.string.settings_entry_algebraic_summary),
+                            ) { EntryPicture(rpn = it) }
+                        },
+                        { p ->
+                            SwitchRow(p, stringResource(Res.string.settings_show_tape), stringResource(Res.string.settings_show_tape_description), prefs.showHistory, viewModel::setShowHistory) {
+                                TapeThumbnail(prefs.showHistory)
+                            }
+                        },
+                    ),
+                )
+            }
 
-            SettingsSection(
-                stringResource(Res.string.settings_numbers),
-                listOf(
-                    { p ->
-                        val formatter = DisplayFormatter(prefs.decimalSeparator.separators())
-                        NumberFormatRow(
-                            p,
-                            expression = formatter.number(SampleDividend) + " ÷ 3",
-                            result = formatter.number(Calculator.formatResult(SampleQuotient, prefs.decimalPlaces, prefs.notation)),
-                        ) {
-                            LabeledChoice(
-                                stringResource(Res.string.settings_decimal_places),
-                                DecimalChoices, if (prefs.decimalPlaces in DecimalChoices) prefs.decimalPlaces else AUTO_DECIMALS,
-                                label = { if (it == AUTO_DECIMALS) stringResource(Res.string.settings_decimals_full) else it.toString() },
-                                onSelect = viewModel::setDecimalPlaces,
-                            )
-                            LabeledChoice(
-                                stringResource(Res.string.settings_notation),
-                                Notation.entries.toList(), prefs.notation,
+            item(key = "numbers") {
+                SettingsSection(
+                    stringResource(Res.string.settings_numbers),
+                    listOf(
+                        { p ->
+                            val formatter = DisplayFormatter(prefs.decimalSeparator.separators())
+                            NumberFormatRow(
+                                p,
+                                expression = formatter.number(SampleDividend) + " ÷ 3",
+                                result = formatter.number(Calculator.formatResult(SampleQuotient, prefs.decimalPlaces, prefs.notation)),
+                            ) {
+                                LabeledChoice(
+                                    stringResource(Res.string.settings_decimal_places),
+                                    DecimalChoices, if (prefs.decimalPlaces in DecimalChoices) prefs.decimalPlaces else AUTO_DECIMALS,
+                                    label = { if (it == AUTO_DECIMALS) stringResource(Res.string.settings_decimals_full) else it.toString() },
+                                    onSelect = viewModel::setDecimalPlaces,
+                                )
+                                LabeledChoice(
+                                    stringResource(Res.string.settings_notation),
+                                    Notation.entries.toList(), prefs.notation,
+                                    label = {
+                                        stringResource(
+                                            when (it) {
+                                                Notation.NORMAL -> Res.string.settings_notation_normal
+                                                Notation.SCIENTIFIC -> Res.string.settings_notation_sci
+                                                Notation.ENGINEERING -> Res.string.settings_notation_eng
+                                            },
+                                        )
+                                    },
+                                    onSelect = viewModel::setNotation,
+                                )
+                                LabeledChoice(
+                                    stringResource(Res.string.settings_decimal_separator),
+                                    DecimalSeparator.entries.toList(), prefs.decimalSeparator,
+                                    label = {
+                                        when (it) {
+                                            DecimalSeparator.AUTO -> stringResource(Res.string.settings_separator_region)
+                                            DecimalSeparator.DOT -> "1,234.5"
+                                            DecimalSeparator.COMMA -> "1.234,5"
+                                        }
+                                    },
+                                    onSelect = viewModel::setDecimalSeparator,
+                                )
+                            }
+                        },
+                    ),
+                )
+            }
+
+            item(key = "keypad") {
+                SettingsSection(
+                    stringResource(Res.string.settings_keypad),
+                    listOf(
+                        { p ->
+                            PictureChoiceRow(
+                                p, stringResource(Res.string.settings_flick_hints),
+                                FlickHints.entries, prefs.hints,
                                 label = {
                                     stringResource(
                                         when (it) {
-                                            Notation.NORMAL -> Res.string.settings_notation_normal
-                                            Notation.SCIENTIFIC -> Res.string.settings_notation_sci
-                                            Notation.ENGINEERING -> Res.string.settings_notation_eng
+                                            FlickHints.LABELS -> Res.string.settings_flick_labels
+                                            FlickHints.HALF -> Res.string.settings_flick_half
+                                            FlickHints.DOTS -> Res.string.settings_flick_dots_option
+                                            FlickHints.NONE -> Res.string.settings_flick_none
                                         },
                                     )
                                 },
-                                onSelect = viewModel::setNotation,
-                            )
-                            LabeledChoice(
-                                stringResource(Res.string.settings_decimal_separator),
-                                DecimalSeparator.entries.toList(), prefs.decimalSeparator,
-                                label = {
-                                    when (it) {
-                                        DecimalSeparator.AUTO -> stringResource(Res.string.settings_separator_region)
-                                        DecimalSeparator.DOT -> "1,234.5"
-                                        DecimalSeparator.COMMA -> "1.234,5"
-                                    }
-                                },
-                                onSelect = viewModel::setDecimalSeparator,
-                            )
-                        }
-                    },
-                ),
-            )
+                                onSelect = viewModel::setFlickHints,
+                                pictureHeight = 60.dp,
+                            ) { HintPicture(it) }
+                        },
+                        { p ->
+                            SwitchRow(p, stringResource(Res.string.settings_memory_keys), stringResource(Res.string.settings_memory_keys_summary), prefs.memoryKeys, viewModel::setMemoryKeys) {
+                                MemoryThumbnail(prefs.memoryKeys)
+                            }
+                        },
+                        { p ->
+                            ActionRow(p, stringResource(Res.string.settings_customize_keys), stringResource(Res.string.settings_customize_keys_summary), onClick = onOpenCustomizeKeys) {
+                                KeysThumbnail()
+                            }
+                        },
+                    ),
+                )
+            }
 
-            SettingsSection(
-                stringResource(Res.string.settings_keypad),
-                listOf(
-                    { p ->
-                        PictureChoiceRow(
-                            p, stringResource(Res.string.settings_flick_hints),
-                            FlickHints.entries, prefs.hints,
-                            label = {
-                                stringResource(
-                                    when (it) {
-                                        FlickHints.LABELS -> Res.string.settings_flick_labels
-                                        FlickHints.HALF -> Res.string.settings_flick_half
-                                        FlickHints.DOTS -> Res.string.settings_flick_dots_option
-                                        FlickHints.NONE -> Res.string.settings_flick_none
-                                    },
-                                )
-                            },
-                            onSelect = viewModel::setFlickHints,
-                            pictureHeight = 60.dp,
-                        ) { HintPicture(it) }
-                    },
-                    { p ->
-                        SwitchRow(p, stringResource(Res.string.settings_memory_keys), stringResource(Res.string.settings_memory_keys_summary), prefs.memoryKeys, viewModel::setMemoryKeys) {
-                            MemoryThumbnail(prefs.memoryKeys)
-                        }
-                    },
-                    { p ->
-                        ActionRow(p, stringResource(Res.string.settings_customize_keys), stringResource(Res.string.settings_customize_keys_summary), onClick = onOpenCustomizeKeys) {
-                            KeysThumbnail()
-                        }
-                    },
-                ),
-            )
-
-            run {
+            item(key = "feedback") {
                 SettingsSection(
                     stringResource(Res.string.settings_feedback),
                     listOf(
@@ -312,7 +313,7 @@ fun SettingsScreen(
                 )
             }
 
-            run {
+            item(key = "more") {
                 SettingsSection(
                     stringResource(Res.string.settings_more),
                     listOf(
@@ -323,7 +324,7 @@ fun SettingsScreen(
                 )
             }
 
-            run {
+            item(key = "about") {
                 SettingsSection(
                     stringResource(Res.string.settings_about),
                     listOf(
@@ -338,7 +339,6 @@ fun SettingsScreen(
                     ),
                 )
             }
-            Spacer(Modifier.height(bottomInset + 32.dp))
         }
         }
       }

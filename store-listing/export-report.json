@@ -9,7 +9,7 @@
       "file": "en-US/readme/hero.jpg",
       "width": 2400,
       "height": 1260,
-      "bytes": 385840,
+      "bytes": 386955,
       "notes": [],
       "layout": {
         "width": 2400,
@@ -159,7 +159,7 @@
       "file": "en-US/readme/customize.jpg",
       "width": 2400,
       "height": 1260,
-      "bytes": 334994,
+      "bytes": 334996,
       "notes": [],
       "layout": {
         "width": 2400,
@@ -230,14 +230,101 @@
       "movedCallouts": 0,
       "fixedCallouts": 0,
       "shrunk": 0
+    },
+    {
+      "locale": "de-DE",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "es-ES",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "fr-FR",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "it-IT",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "ja-JP",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "pt-BR",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "zh-CN",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "zh-TW",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "ko-KR",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
+    },
+    {
+      "locale": "id",
+      "cards": 0,
+      "untranslated": 0,
+      "borrowedCaptures": 0,
+      "movedCallouts": 0,
+      "fixedCallouts": 0,
+      "shrunk": 0
     }
   ],
-  "finishedAt": "2026-11-16T23:25:59.889Z",
+  "finishedAt": "2026-11-27T14:24:45.862Z",
   "options": {
-    "locales": [
-      "en-US"
-    ],
-    "kind": "readme",
+    "gallery": "readme",
     "strict": false
   }
 }

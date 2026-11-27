@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.createSavedStateHandle
@@ -318,7 +319,7 @@ private fun UnitRow(
         // The unit is a pill: tap it and the keypad turns into that category's units.
         Surface(onClick = onPickUnit, shape = CircleShape, color = pillColor) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
-                Text(unit.name, style = MaterialTheme.typography.labelLarge, color = pillContent, maxLines = 1)
+                Text(unit.localizedName(), style = MaterialTheme.typography.labelLarge, color = pillContent, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Icon(
                     if (picking) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
                     contentDescription = null,
@@ -379,7 +380,14 @@ private fun UnitGrid(units: List<MeasureUnit>, selected: MeasureUnit, haptics: H
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(unit.symbol, style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp, fontWeight = FontWeight.Medium), color = content, maxLines = 1)
-                            Text(unit.name, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.75f), maxLines = 1)
+                            Text(
+                                unit.localizedName(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = content.copy(alpha = 0.75f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

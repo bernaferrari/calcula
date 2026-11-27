@@ -88,5 +88,31 @@
   },
   "readme-hero": {
     "tagline": "Flick a key. *Get a function.*"
+  },
+  "readme-tools": {
+    "title": "",
+    "graph": "Watch it\ntake shape.",
+    "graphCaption": "Plot anything. Drag a parameter.\nSee it move.",
+    "convert": "From °C\nto °F.",
+    "convertCaption": "Units, converted\nas you type.",
+    "programmer": "Hex,\nsorted.",
+    "programmerCaption": "Programmer mode with\nbits, shifts and bases."
+  },
+  "readme-customize": {
+    "title": "",
+    "appearance": "A look that\nfeels like you.",
+    "appearanceCaption": "Colors, themes and styles.",
+    "shortcuts": "Your keys.\nYour rules.",
+    "shortcutsCaption": "Your favorites, a flick away."
+  },
+  "readme-big-screen": {
+    "title": "",
+    "history": "More room\nto think.",
+    "historyCaption": "History beside your work.",
+    "graph": "See the\nbigger picture.",
+    "graphCaption": "More space to explore a graph."
+  },
+  "readme-compare": {
+    "title": ""
   }
 }

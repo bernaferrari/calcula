@@ -5,6 +5,7 @@
 // `npx screenshot-studio recapture` builds the storeCapture build, runs this per language, and exports.
 // Alone, after ./gradlew :androidApp:assembleStoreCapture:
 //   npx screenshot-studio tour [--profile phone] [--only 02-graph] [--locale de-DE]
+import type {Tour} from 'screenshot-studio';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,13 +14,22 @@ import {fileURLToPath} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const apk = '../androidApp/build/outputs/apk/storeCapture/androidApp-storeCapture.apk';
-const design = JSON.parse(fs.readFileSync(path.join(here, 'design.json'), 'utf8'));
+/** A capture in design.json: the scene StoreCaptureActivity opens, its look, and the size when it isn't the group's. */
+interface View {id: string; scene: string; groups?: string[]; theme?: string; palette?: string; style?: string; width?: number; height?: number}
+interface Design {
+  profiles: Record<string, {density: number; width: number; height: number; captureWidth?: number; captureHeight?: number}>;
+  slides: (View & {groups: string[]})[];
+  captureVariants?: Record<string, View[]>;
+  captureDefaults: Pick<View, 'theme' | 'palette' | 'style'>;
+}
+/** Where each capture came from, for <locale>/capture-manifest.json. */
+interface Provenance {file: string; sha256: string; scene: string; palette?: string; width: number; height: number; densityDpi: number}
+const design: Design = JSON.parse(fs.readFileSync(path.join(here, 'design.json'), 'utf8'));
 /** The Resizable emulator's display mode per group: phone, tablet, desktop (windowed apps). */
-const DISPLAY = {phone: 0, tablet7: 2, tablet10: 2, desktop: 3};
-const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-let records = [];
+const DISPLAY: Record<string, number> = {phone: 0, tablet7: 2, tablet10: 2, desktop: 3};
+const sha256 = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+let records: Provenance[] = [];
 
-/** @type {import('screenshot-studio').Tour} */
 export default {
   app: 'com.bernaferrari.calcula.storecapture',
   activity: 'com.bernaferrari.calculator.StoreCaptureActivity',
@@ -50,7 +60,7 @@ export default {
     // Captures this run didn't retake (another group, a scene left out with --only) keep their earlier provenance.
     const file = path.join(here, d.locale, 'capture-manifest.json');
     const retaken = new Set(records.map(record => record.file));
-    const earlier = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).captures || [] : [];
+    const earlier: Provenance[] = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).captures || [] : [];
     const captures = [...records, ...earlier.filter(record => !retaken.has(record.file))].sort((a, b) => a.file.localeCompare(b.file));
     fs.writeFileSync(file, JSON.stringify({
       source: 'adb exec-out screencap from the Android Resizable_Experimental emulator', locale: d.locale,
@@ -60,4 +70,4 @@ export default {
     }, null, 2) + '\n');
     console.log(`Refreshed ${records.length} real Android screens; the manifest tracks ${captures.length}.`);
   },
-};
+} satisfies Tour;
