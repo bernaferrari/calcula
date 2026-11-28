@@ -382,8 +382,9 @@ private fun KeypadKey(
     val container by animateColorAsState(spec.containerColor(onLayer), label = "container")
     val content = spec.contentColor(onLayer)
     val isDelete = spec.key == Key.DELETE
+    val up = spec.up
     val description = if (onLayer) {
-        spec.up!!.accessibleLabel()
+        up?.accessibleLabel() ?: spec.label
     } else {
         spec.description?.let { stringResource(it) } ?: spec.label
     }
@@ -397,8 +398,8 @@ private fun KeypadKey(
         onClick = {
             when {
                 // A dimmed function does nothing, and doesn't use up a one-shot ƒ either.
-                onLayer && spec.up!!.isInert(inert) -> Unit
-                onLayer -> fire(spec.up!!)
+                onLayer && up?.isInert(inert) != false -> Unit
+                onLayer -> up?.let { fire(it) } ?: Unit
                 spec.blank -> Unit
                 spec.insert != null -> onInsertText(spec.insert)
                 else -> onKey(spec.key)
@@ -424,9 +425,9 @@ private fun KeypadKey(
                     // Short keys (the graph's) have no room for the second line; its flick still works.
                     val roomy = maxHeight >= 48.dp
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val upAlpha by animateFloatAsState(if (spec.up!!.isInert(inert)) 0.35f else 1f, label = "upAlpha")
+                        val upAlpha by animateFloatAsState(if (up?.isInert(inert) != false) 0.35f else 1f, label = "upAlpha")
                         val downAlpha by animateFloatAsState(if (spec.down?.isInert(inert) == true) 0.25f else 0.6f, label = "downAlpha")
-                        Text(spec.up!!.label, style = LayerStyle, color = content.copy(alpha = upAlpha))
+                        Text(up?.label.orEmpty(), style = LayerStyle, color = content.copy(alpha = upAlpha))
                         if (roomy) spec.down?.let { Text(it.label, style = LayerInverseStyle, color = content.copy(alpha = downAlpha)) }
                     }
                 }

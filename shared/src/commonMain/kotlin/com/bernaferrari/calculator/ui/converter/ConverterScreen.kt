@@ -141,115 +141,6 @@ fun ConverterScreen(
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
         // Side by side on phones held sideways, and on any wide window (tablets, unfolded foldables).
         val landscape = maxWidth > maxHeight && (maxHeight < 600.dp || maxWidth >= 840.dp)
-        val header: @Composable () -> Unit = {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding().padding(horizontal = 4.dp).height(56.dp)) {
-                    IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back)) }
-                    Text(stringResource(Res.string.menu_unit_converter), style = MaterialTheme.typography.titleLarge)
-                }
-        }
-        val categories: @Composable () -> Unit = {
-                val chips = rememberLazyListState()
-                LaunchedEffect(state.category) { chips.animateScrollToItem(Category.entries.indexOf(state.category), scrollOffset = -120) }
-                LazyRow(
-                    state = chips,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.selectableGroup(),
-                ) {
-                    items(Category.entries) { category ->
-                        ToggleButton(
-                            checked = category == state.category,
-                            onCheckedChange = { checked ->
-                                if (checked) { haptics.tap(); viewModel.onCategory(category) }
-                            },
-                            colors = ToggleButtonDefaults.colors(
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Text(stringResource(category.title()))
-                        }
-                    }
-                }
-        }
-        val card: @Composable (Modifier) -> Unit = { modifier ->
-                // Both rows live in one card, the swap button riding the seam between them.
-                var turns by remember { mutableFloatStateOf(0f) }
-                val rotation by animateFloatAsState(turns * 180f, com.bernaferrari.calculator.ui.motionSpec(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)), label = "swap")
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize().padding(6.dp)) {
-                            listOf(true, false).forEach { top ->
-                                UnitRow(
-                                    unit = if (top) state.top else state.bottom,
-                                    text = if (top) state.topText else state.bottomText,
-                                    active = state.topActive == top,
-                                    formatter = formatter,
-                                    picking = picking == top,
-                                    dimmed = picking != null && picking != top,
-                                    onActivate = { haptics.tap(); picking = null; viewModel.onActivate(top = top) },
-                                    onCopy = { value ->
-                                        haptics.confirm()
-                                        scope.launch { clipboard.setPlainText(value.replace('.', formatter.decimal).replace('−', '-')) }
-                                    },
-                                    onPickUnit = { haptics.tap(); picking = if (picking == top) null else top },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                        FilledTonalIconButton(
-                            onClick = { haptics.tap(); turns += 1; viewModel.onSwap() },
-                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp).size(52.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.SwapVert,
-                                contentDescription = stringResource(Res.string.converter_swap),
-                                modifier = Modifier.size(26.dp).rotate(rotation),
-                            )
-                        }
-                    }
-                }
-        }
-        val keys: @Composable (Modifier) -> Unit = { modifier ->
-                AnimatedContent(
-                    targetState = picking,
-                    transitionSpec = {
-                        if (reduceMotion) fadeIn() togetherWith fadeOut() else (fadeIn(tween(160, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.94f)) togetherWith
-                            (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.96f))
-                    },
-                    label = "keypad",
-                    modifier = modifier,
-                ) { target ->
-                    if (target == null) {
-                        ConverterKeypad(
-                            decimal = formatter.decimal,
-                            haptics = haptics,
-                            onDigit = viewModel::onDigit,
-                            onDecimal = viewModel::onDecimal,
-                            onDelete = viewModel::onDelete,
-                            onClear = viewModel::onClear,
-                            onNegate = viewModel::onNegate,
-                            canUse = state.output.isNotEmpty(),
-                            onUse = { onUse(state.output) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        UnitGrid(
-                            units = Units.of(state.category),
-                            selected = if (target) state.top else state.bottom,
-                            haptics = haptics,
-                            onPick = { viewModel.onUnit(target, it); picking = null },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-        }
 
         // Choosing a unit morphs the keypad into the unit tiles, in place: no sheet over the numbers.
         @OptIn(ExperimentalComposeUiApi::class)
@@ -258,20 +149,20 @@ fun ConverterScreen(
             // Side by side: values on the left, keys on the right, both at full height.
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(0.55f).fillMaxHeight()) {
-                    header()
-                    categories()
-                    card(Modifier.weight(1f).fillMaxWidth().padding(bottom = bottomInset))
+                    ConverterHeader(onNavigateBack)
+                    ConverterCategories(state.category, reduceMotion, haptics, viewModel::onCategory)
+                    ConverterCard(state, formatter, picking, { picking = it }, haptics, viewModel, Modifier.weight(1f).fillMaxWidth().padding(bottom = bottomInset))
                 }
-                keys(Modifier.weight(0.45f).fillMaxHeight().statusBarsPadding().padding(top = 8.dp, bottom = bottomInset + 8.dp))
+                ConverterKeysPane(picking, { picking = it }, state, formatter, haptics, reduceMotion, viewModel, onUse, Modifier.weight(0.45f).fillMaxHeight().statusBarsPadding().padding(top = 8.dp, bottom = bottomInset + 8.dp))
             }
         } else {
             // A tall tablet keeps the converter at a phone's width, centred, rather than stretched.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                    header()
-                    categories()
-                    card(Modifier.weight(1f).fillMaxWidth())
-                    keys(Modifier.fillMaxWidth().height(300.dp + bottomInset).padding(bottom = bottomInset))
+                    ConverterHeader(onNavigateBack)
+                    ConverterCategories(state.category, reduceMotion, haptics, viewModel::onCategory)
+                    ConverterCard(state, formatter, picking, { picking = it }, haptics, viewModel, Modifier.weight(1f).fillMaxWidth())
+                    ConverterKeysPane(picking, { picking = it }, state, formatter, haptics, reduceMotion, viewModel, onUse, Modifier.fillMaxWidth().height(300.dp + bottomInset).padding(bottom = bottomInset))
                 }
             }
         }
@@ -295,12 +186,12 @@ private fun UnitRow(
 ) {
     val colors = MaterialTheme.colorScheme
     // The row you type into reads as a field; the other one is the answer, in the accent color.
-    val field by animateColorAsState(if (active || picking) colors.surfaceContainerHigh else Color.Transparent, label = "field")
-    val numberColor by animateColorAsState(if (active) colors.onSurface else colors.primary, label = "number")
+    val field by animateColorAsState(if (active || picking) colors.surfaceContainerHigh else Color.Transparent, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "field")
+    val numberColor by animateColorAsState(if (active) colors.onSurface else colors.primary, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "number")
     // While choosing a unit, the row being changed lights its pill and the other row steps back.
-    val pillColor by animateColorAsState(if (picking) colors.primary else colors.surfaceContainerHighest, label = "pill")
-    val pillContent by animateColorAsState(if (picking) colors.onPrimary else colors.onSurface, label = "pillContent")
-    val alpha by animateFloatAsState(if (dimmed) 0.38f else 1f, label = "dim")
+    val pillColor by animateColorAsState(if (picking) colors.primary else colors.surfaceContainerHighest, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "pill")
+    val pillContent by animateColorAsState(if (picking) colors.onPrimary else colors.onSurface, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "pillContent")
+    val alpha by animateFloatAsState(if (dimmed) 0.38f else 1f, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "dim")
     val symbolColor = colors.onSurfaceVariant
     Column(
         horizontalAlignment = Alignment.End,
@@ -505,4 +396,147 @@ private fun Category.title(): StringResource = when (this) {
     Category.DATA -> Res.string.unit_data
     Category.ENERGY -> Res.string.unit_energy
     Category.PRESSURE -> Res.string.unit_pressure
+}
+
+
+@Composable
+private fun ConverterHeader(onNavigateBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding().padding(horizontal = 4.dp).height(56.dp)) {
+        IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back)) }
+        Text(stringResource(Res.string.menu_unit_converter), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun ConverterCategories(
+    selected: Category,
+    reduceMotion: Boolean,
+    haptics: Haptics,
+    onCategory: (Category) -> Unit,
+) {
+    val chips = rememberLazyListState()
+    LaunchedEffect(selected) { if (reduceMotion) chips.scrollToItem(Category.entries.indexOf(selected), scrollOffset = -120) else chips.animateScrollToItem(Category.entries.indexOf(selected), scrollOffset = -120) }
+    LazyRow(
+        state = chips,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.selectableGroup(),
+    ) {
+        items(Category.entries) { category ->
+            ToggleButton(
+                checked = category == selected,
+                onCheckedChange = { checked ->
+                    if (checked) { haptics.tap(); onCategory(category) }
+                },
+                colors = ToggleButtonDefaults.colors(
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) {
+                Text(stringResource(category.title()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConverterCard(
+    state: ConverterState,
+    formatter: DisplayFormatter,
+    picking: Boolean?,
+    onPicking: (Boolean?) -> Unit,
+    haptics: Haptics,
+    viewModel: ConverterViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    // Both rows live in one card, the swap button riding the seam between them.
+    var turns by remember { mutableFloatStateOf(0f) }
+    val rotation by animateFloatAsState(turns * 180f, com.bernaferrari.calculator.ui.motionSpec(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)), label = "swap")
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(6.dp)) {
+                listOf(true, false).forEach { top ->
+                    UnitRow(
+                        unit = if (top) state.top else state.bottom,
+                        text = if (top) state.topText else state.bottomText,
+                        active = state.topActive == top,
+                        formatter = formatter,
+                        picking = picking == top,
+                        dimmed = picking != null && picking != top,
+                        onActivate = { haptics.tap(); onPicking(null); viewModel.onActivate(top = top) },
+                        onCopy = { value ->
+                            haptics.confirm()
+                            scope.launch { clipboard.setPlainText(value.replace('.', formatter.decimal).replace('−', '-')) }
+                        },
+                        onPickUnit = { haptics.tap(); onPicking(if (picking == top) null else top) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            FilledTonalIconButton(
+                onClick = { haptics.tap(); turns += 1; viewModel.onSwap() },
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp).size(52.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.SwapVert,
+                    contentDescription = stringResource(Res.string.converter_swap),
+                    modifier = Modifier.size(26.dp).rotate(rotation),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConverterKeysPane(
+    picking: Boolean?,
+    onPicking: (Boolean?) -> Unit,
+    state: ConverterState,
+    formatter: DisplayFormatter,
+    haptics: Haptics,
+    reduceMotion: Boolean,
+    viewModel: ConverterViewModel,
+    onUse: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = picking,
+        transitionSpec = {
+            if (reduceMotion) fadeIn() togetherWith fadeOut() else (fadeIn(tween(160, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.94f)) togetherWith
+                (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.96f))
+        },
+        label = "keypad",
+        modifier = modifier,
+    ) { target ->
+        if (target == null) {
+            ConverterKeypad(
+                decimal = formatter.decimal,
+                haptics = haptics,
+                onDigit = viewModel::onDigit,
+                onDecimal = viewModel::onDecimal,
+                onDelete = viewModel::onDelete,
+                onClear = viewModel::onClear,
+                onNegate = viewModel::onNegate,
+                canUse = state.output.isNotEmpty(),
+                onUse = { onUse(state.output) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            UnitGrid(
+                units = Units.of(state.category),
+                selected = if (target) state.top else state.bottom,
+                haptics = haptics,
+                onPick = { viewModel.onUnit(target, it); onPicking(null) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }

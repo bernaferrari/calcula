@@ -2,6 +2,7 @@ package com.bernaferrari.calculator
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.bernaferrari.calculator.data.*
 import com.bernaferrari.calculator.domain.input.*
 import com.bernaferrari.calculator.domain.math.*
@@ -103,5 +104,63 @@ class ReviewAuditTest {
 
     @Test fun shortcutScientificNotationPreservesExponent() {
         assertEquals(Decimal(1000), CalcEngine.evaluate(SpokenMath.normalize("1E3")))
+    }
+
+    @Test fun statisticsWritesSurviveViewModelCancellation() = runTest {
+        val store = MemoryStringStore()
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        val persist = CoroutineScope(UnconfinedTestDispatcher())
+        val vm = com.bernaferrari.calculator.ui.stats.StatisticsViewModel(prefs, persist)
+        models.put("stats", vm)
+        vm.onDigit('4')
+        vm.onAdd()
+        // Leaving the screen cancels the view model's scope; the write must already be out the door.
+        vm.viewModelScope.cancel()
+        assertEquals(listOf("4"), prefs.getUserPreferences().first().statsData)
+    }
+
+    @Test fun statisticsDeleteSkipsHugeExponents() = runTest {
+        val store = MemoryStringStore()
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        prefs.update { it.copy(statsData = listOf("1E+500")) }
+        val vm = com.bernaferrari.calculator.ui.stats.StatisticsViewModel(prefs, CoroutineScope(UnconfinedTestDispatcher()))
+        models.put("stats", vm)
+        kotlinx.coroutines.yield()
+        vm.onDelete()
+        // The 10^500 value can't become a plain string, so the raw text comes back for editing.
+        assertEquals("1E+500", vm.state.value.entry)
+        assertEquals(emptyList(), vm.state.value.values)
+    }
+
+    @Test fun statisticsLoadDoesNotClobberTyping() = runTest {
+        val store = MemoryStringStore()
+        val inner = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val prefs = object : com.bernaferrari.calculator.domain.repository.PreferencesRepository by inner {
+            override fun getUserPreferences() = flow<UserPreferences> {
+                gate.await()
+                emitAll(inner.getUserPreferences())
+            }
+        }
+        prefs.update { it.copy(statsData = listOf("7")) }
+        val vm = com.bernaferrari.calculator.ui.stats.StatisticsViewModel(prefs, CoroutineScope(UnconfinedTestDispatcher()))
+        models.put("stats", vm)
+        // The person starts typing before the stored list arrives.
+        vm.onDigit('3')
+        gate.complete(Unit)
+        kotlinx.coroutines.yield()
+        assertEquals("3", vm.state.value.entry)
+        assertEquals(emptyList(), vm.state.value.values)
+    }
+
+    @Test fun settingsWritesSurviveViewModelCancellation() = runTest {
+        val store = MemoryStringStore()
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        val persist = CoroutineScope(UnconfinedTestDispatcher())
+        val vm = com.bernaferrari.calculator.ui.settings.SettingsViewModel(prefs, StoredHistoryRepository(store, UnconfinedTestDispatcher()), persist)
+        models.put("settings", vm)
+        vm.setHaptics(false)
+        vm.viewModelScope.cancel()
+        assertEquals(false, prefs.getUserPreferences().first().hapticFeedback)
     }
 }

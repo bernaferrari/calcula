@@ -98,7 +98,7 @@ private fun clipboardReadText(): JsAny? =
     js("(typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.readText) ? navigator.clipboard.readText() : null")
 
 actual suspend fun androidx.compose.ui.platform.Clipboard.getPlainText(): String? {
-    val promise = clipboardReadText() as? kotlin.js.Promise<JsString> ?: return null
+    val promise = clipboardReadText()?.unsafeCast<kotlin.js.Promise<JsString>>() ?: return null
     return try {
         promise.await<JsString?>()?.toString()
     } catch (_: Throwable) {

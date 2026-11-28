@@ -86,3 +86,41 @@ compose.resources {
     publicResClass = true
     packageOfResClass = "com.bernaferrari.calculator.resources"
 }
+
+// Robolectric otherwise downloads its android-all jar over a raw HttpURLConnection at test
+// runtime, which fails on CI. Resolve it through Gradle once, hand tests a local directory.
+val robolectricSdk by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+dependencies {
+    robolectricSdk(libs.robolectric.android.all)
+}
+
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+
+val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
+}
+
+abstract class RobolectricOfflineArguments : CommandLineArgumentProvider {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sdkDir: DirectoryProperty
+    override fun asArguments() = listOf(
+        "-Drobolectric.offline=true",
+        "-Drobolectric.dependency.dir=${sdkDir.get().asFile.absolutePath}",
+    )
+}
+
+tasks.withType<Test>().configureEach {
+    if (name.contains("AndroidHostTest")) {
+        dependsOn(prepareRobolectricSdk)
+        jvmArgumentProviders.add(
+            objects.newInstance<RobolectricOfflineArguments>().apply { sdkDir.set(robolectricSdkDir) },
+        )
+    }
+}

@@ -35,6 +35,7 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "jetbrainsC
 compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "jetbrainsCompose" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "jetbrainsCompose" }
 robolectric-lib = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all = "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "jetbrainsCompose" }
 kotlinx-browser = "org.jetbrains.kotlinx:kotlinx-browser:0.5.0"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

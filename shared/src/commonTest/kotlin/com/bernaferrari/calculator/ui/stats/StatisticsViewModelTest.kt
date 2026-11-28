@@ -21,7 +21,7 @@ class StatisticsViewModelTest {
 
     @Test fun deletingAnEntryReopensThePreviousValueOnlyOnTheNextPress() {
         val prefs = MemoryPreferences(listOf("12", "34"))
-        val vm = StatisticsViewModel(prefs)
+        val vm = StatisticsViewModel(prefs, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher()))
         vm.onDigit('5')
         vm.onDelete()
         assertEquals(StatsState(listOf("12", "34"), ""), vm.state.value)
@@ -35,7 +35,7 @@ class StatisticsViewModelTest {
 
     @Test fun reopenedValuesCanBeCorrectedAndAddedWithoutDuplicates() {
         val prefs = MemoryPreferences(listOf("12", "−34.5"))
-        val vm = StatisticsViewModel(prefs)
+        val vm = StatisticsViewModel(prefs, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher()))
         vm.onDelete()
         assertEquals("−34.5", vm.state.value.entry)
         vm.onDelete()
@@ -46,7 +46,7 @@ class StatisticsViewModelTest {
     }
 
     @Test fun repeatedBackspaceWalksThroughTheListAndStopsAtEmpty() {
-        val vm = StatisticsViewModel(MemoryPreferences(listOf("1", "2")))
+        val vm = StatisticsViewModel(MemoryPreferences(listOf("1", "2")), kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher()))
         repeat(6) { vm.onDelete() }
         assertEquals(StatsState(), vm.state.value)
     }

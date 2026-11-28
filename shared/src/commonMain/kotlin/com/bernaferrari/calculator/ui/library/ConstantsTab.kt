@@ -59,7 +59,6 @@ internal fun ConstantsTab(formatter: DisplayFormatter, onPick: (Constant) -> Uni
                 item(key = group) { GroupHeader(stringResource(group.title())) }
                 items(items, key = { it.id }) { c ->
                     ListItem(
-                        headlineContent = { Text(names.getValue(c.id)) },
                         supportingContent = {
                             Text(
                                 formatter.number(NumberFormatter.format(CalcEngine.evaluate(c.value), 10)) + if (c.unit.isEmpty()) "" else "  ${c.unit}",
@@ -70,7 +69,7 @@ internal fun ConstantsTab(formatter: DisplayFormatter, onPick: (Constant) -> Uni
                         leadingContent = { Symbol(c.symbol) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable { onPick(c) },
-                    )
+                    ) { Text(names.getValue(c.id)) }
                 }
             }
         }
