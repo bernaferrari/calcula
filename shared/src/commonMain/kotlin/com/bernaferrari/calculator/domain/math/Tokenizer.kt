@@ -34,9 +34,9 @@ internal object Tokenizer {
 
     const val BOUND_ANSWER = '\uE000'
 
-    fun tokenize(raw: String, answer: Token.Num? = null): List<Token> {
+    fun tokenize(raw: String, answer: Token.Num? = null, functions: List<UserFunction> = emptyList()): List<Token> {
         // The person's own functions are rewritten into what they mean first.
-        val input = UserFunctions.expand(raw)
+        val input = UserFunctions.expand(raw, functions)
         ExpressionLimits.check(input)
         val tokens = mutableListOf<Token>()
         var i = 0

@@ -11,7 +11,8 @@ import kotlin.test.*
 
 class FullReviewRegressionTest {
     @Test fun graphCopiesReuseCompilationAndEditsInvalidateIt() {
-        val graph = com.bernaferrari.calculator.ui.graph.GraphState()
+        // Compilation sharing flows through withCompiled: copies keep it by exact reference.
+        val graph = com.bernaferrari.calculator.ui.graph.GraphState().withCompiled()
         val curves = graph.curves
         assertSame(curves, graph.copy(viewport = graph.viewport.copy(centerX = 10.0)).curves)
         val edited = graph.copy(functions = listOf(com.bernaferrari.calculator.ui.graph.GraphFunction(Editor("x²"))))

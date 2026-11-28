@@ -83,6 +83,29 @@ class PlotTest {
     }
 }
 
+class PlotPowerTest {
+    private fun at(expr: String, x: Double) = assertNotNull(Plot.compile(expr), expr).at(x)
+
+    private fun near(expected: Double, actual: Double) = assertTrue(abs(expected - actual) < 1e-9, "expected $expected, got $actual")
+
+    @Test fun rationalOddDenominatorPowersOfNegativeBasesAreReal() {
+        near(4.0, at("(−8)^(2÷3)", 0.0))
+        near(-2.0, at("(−8)^(1÷3)", 0.0))
+        near(-0.5, at("(−8)^(−1÷3)", 0.0))
+    }
+
+    @Test fun evenDenominatorPowersOfNegativeBasesAreUndefined() {
+        assertTrue(at("(−8)^(1÷2)", 0.0).isNaN())
+    }
+
+    @Test fun smartPercentFollowsCalculatorArithmetic() {
+        near(220.0, at("200+10%", 0.0))
+        near(200.1, at("200+(10%)", 0.0))
+        near(180.0, at("200−10%", 0.0))
+        near(20.0, at("200×10%", 0.0))
+    }
+}
+
 class ParameterTest {
     @Test fun parametersMultiplyAndTakeTheirValues() {
         val plot = Plot.compile("ax²+bx+c", params = mapOf('a' to 2.0, 'b' to 0.0, 'c' to -1.0))!!

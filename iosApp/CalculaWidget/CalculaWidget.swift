@@ -7,6 +7,10 @@ struct HistoryEntry: Decodable, Hashable {
     let result: String
     let timestamp: Double
     let note: String?
+    let approximate: Bool?
+
+    /// ≈ when the shown digits round the true answer, = when they are it.
+    var equalsSign: String { (approximate ?? false) ? "≈" : "=" }
 }
 
 enum History {
@@ -39,7 +43,7 @@ struct CalculaEntry: TimelineEntry {
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> CalculaEntry {
-        CalculaEntry(date: .now, history: [HistoryEntry(expression: "12+7×3", result: "33", timestamp: 0, note: nil)])
+        CalculaEntry(date: .now, history: [HistoryEntry(expression: "12+7×3", result: "33", timestamp: 0, note: nil, approximate: false)])
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CalculaEntry) -> Void) {
@@ -62,12 +66,12 @@ struct CalculaWidgetView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            Text(entry.history.first.map { "= " + History.pretty($0.result) } ?? "Calcula")
+            Text(entry.history.first.map { $0.equalsSign + " " + History.pretty($0.result) } ?? "Calcula")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 0) {
                 if let latest = entry.history.first {
                     Text(History.pretty(latest.expression)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Text("= " + History.pretty(latest.result)).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                    Text(latest.equalsSign + " " + History.pretty(latest.result)).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
                 } else {
                     Text("Calcula").font(.headline)
                 }
@@ -87,9 +91,9 @@ struct CalculaWidgetView: View {
             if let latest = entry.history.first {
                 if let note = latest.note { Text(note).font(.caption2).foregroundStyle(accent).lineLimit(1) }
                 Text(History.pretty(latest.expression)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7)
-                Text(History.pretty(latest.result)).font(.system(size: 40, weight: .regular, design: .rounded)).lineLimit(1).minimumScaleFactor(0.4)
+                Text((latest.approximate == true ? "≈ " : "") + History.pretty(latest.result)).font(.system(size: 40, weight: .regular, design: .rounded)).lineLimit(1).minimumScaleFactor(0.4)
             } else {
-                Text("No calculations yet").font(.subheadline).foregroundStyle(.secondary)
+                Text(LocalizedStringResource("No calculations yet")).font(.subheadline).foregroundStyle(.secondary)
             }
         }
     }
@@ -100,14 +104,14 @@ struct CalculaWidgetView: View {
             Text("Calcula").font(.caption.weight(.semibold)).foregroundStyle(accent).frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             if entry.history.isEmpty {
-                Text("No calculations yet").font(.subheadline).foregroundStyle(.secondary)
+                Text(LocalizedStringResource("No calculations yet")).font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(Array(entry.history.prefix(3).reversed().enumerated()), id: \.offset) { index, item in
                 let newest = index == min(entry.history.count, 3) - 1
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
                     Text(History.pretty(item.expression)).foregroundStyle(.secondary).lineLimit(1)
-                    Text("=").foregroundStyle(.tertiary)
+                    Text(item.equalsSign).foregroundStyle(.tertiary)
                     Text(History.pretty(item.result)).fontWeight(newest ? .semibold : .medium).lineLimit(1)
                 }
                 .font(.system(size: newest ? 22 : 16, design: .rounded))
@@ -123,8 +127,8 @@ struct CalculaWidget: Widget {
             CalculaWidgetView(entry: entry)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("Latest result")
-        .description("Your newest answer, one glance away. Tap to keep calculating.")
+        .configurationDisplayName(LocalizedStringResource("Latest result"))
+        .description(LocalizedStringResource("Your newest answer, one glance away. Tap to keep calculating."))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }

@@ -79,22 +79,22 @@ class CalculatorWidget : GlanceAppWidget() {
         val prefs = AppGraph.preferences.getUserPreferences().first()
         val formatter = DisplayFormatter(prefs.decimalSeparator.separators())
         provideContent {
-            GlanceTheme { Content(formatter, prefs.angleUnit, prefs.decimalPlaces, prefs.notation) }
+            GlanceTheme { Content(formatter, prefs.angleUnit, prefs.decimalPlaces, prefs.notation, prefs.functions) }
         }
     }
 
     @Composable
-    private fun Content(formatter: DisplayFormatter, angle: com.bernaferrari.calculator.domain.model.AngleUnit, decimals: Int, notation: com.bernaferrari.calculator.domain.model.Notation) {
+    private fun Content(formatter: DisplayFormatter, angle: com.bernaferrari.calculator.domain.model.AngleUnit, decimals: Int, notation: com.bernaferrari.calculator.domain.model.Notation, functions: List<com.bernaferrari.calculator.domain.math.UserFunction> = emptyList()) {
         val state = currentState<Preferences>()
         val text = state[TEXT].orEmpty()
         val resultShown = state[RESULT] ?: false
         val answer = state[ANSWER]
         val error = state[ERROR] == true
-        val preview = if (resultShown || error) null else key(text, answer, angle, decimals, notation) {
+        val preview = if (resultShown || error) null else key(text, answer, angle, decimals, notation, functions) {
             produceState<NumericDisplay?>(null) {
                 value = withContext(Dispatchers.Default) {
                     val coroutine = currentCoroutineContext()
-                    Calculator.previewDisplay(Editor(text).restoreAnswer(answer), angle, decimals, notation, coroutine::ensureActive)
+                    Calculator.previewDisplay(Editor(text).restoreAnswer(answer), angle, decimals, notation, coroutine::ensureActive, functions)
                 }
             }.value
         }
@@ -199,6 +199,7 @@ class KeyAction : ActionCallback {
                     decimalPlaces = prefs.decimalPlaces,
                     notation = prefs.notation,
                     repeatTail = state[REPEAT_TAIL],
+                    functions = prefs.functions,
                 )
                 val (next, outcome) = Calculator.press(current, key, coroutine::ensureActive)
                 next.repeatTail?.let { state[REPEAT_TAIL] = it } ?: state.remove(REPEAT_TAIL)

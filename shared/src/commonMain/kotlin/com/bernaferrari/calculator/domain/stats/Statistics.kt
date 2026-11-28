@@ -41,5 +41,5 @@ object Statistics {
         )
     }
 
-    private fun sqrt(x: Decimal): Decimal = if (x.signum() == 0) Decimal.ZERO else CalcEngine.evaluate("√(${x.toPlainString()})")
+    private fun sqrt(x: Decimal): Decimal = CalcEngine.sqrt(x, MC)
 }

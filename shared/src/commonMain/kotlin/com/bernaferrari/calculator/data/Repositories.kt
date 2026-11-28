@@ -1,6 +1,5 @@
 package com.bernaferrari.calculator.data
 
-import com.bernaferrari.calculator.domain.math.UserFunctions
 import com.bernaferrari.calculator.domain.input.Editor
 import com.bernaferrari.calculator.domain.model.ColorStyle
 import com.bernaferrari.calculator.domain.model.FlickHints
@@ -13,8 +12,11 @@ import com.bernaferrari.calculator.domain.model.UserPreferences
 import com.bernaferrari.calculator.domain.repository.CalculatorRepository
 import com.bernaferrari.calculator.domain.repository.PreferencesRepository
 import com.bernaferrari.calculator.platform.StringStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -79,14 +81,17 @@ private fun StringStore.preserveUnreadable(key: String, raw: String) {
 }
 
 /** Settings as one JSON document; a damaged field falls back independently. */
-class StoredPreferencesRepository(private val store: StringStore) : PreferencesRepository {
+class StoredPreferencesRepository(
+    private val store: StringStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : PreferencesRepository {
     private val original = store.get(KEY)
     private val source = original?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
     private val decoded = source?.let { json.decodeOrNull(UserPreferences.serializer(), it) }
     private val state = MutableStateFlow(
         (decoded ?: recoverPreferences(source as? JsonObject))
             .let { if (it.palette == AppPalette.GRAPHITE) it.copy(palette = AppPalette.INDIGO, colorStyle = ColorStyle.NEUTRAL) else it },
-    ).also { UserFunctions.all = it.value.functions }
+    )
     private val writes = Mutex()
 
     override fun getUserPreferences(): Flow<UserPreferences> = state
@@ -108,10 +113,10 @@ class StoredPreferencesRepository(private val store: StringStore) : PreferencesR
 
     private suspend fun edit(change: (UserPreferences) -> UserPreferences) = writes.withLock {
         val next = change(state.value)
-        if (original != null && decoded == null) store.preserveUnreadable(KEY, original)
-        store.put(KEY, json.encodeToString(next))
-        // The person's functions are part of the language everywhere, so the engine hears at once.
-        UserFunctions.all = next.functions
+        withContext(ioDispatcher) {
+            if (original != null && decoded == null) store.preserveUnreadable(KEY, original)
+            store.put(KEY, json.encodeToString(next))
+        }
         state.value = next
     }
 
@@ -137,7 +142,10 @@ class StoredPreferencesRepository(private val store: StringStore) : PreferencesR
 }
 
 /** The tape, newest first, capped so it never grows without bound. */
-class StoredHistoryRepository(private val store: StringStore) : CalculatorRepository {
+class StoredHistoryRepository(
+    private val store: StringStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : CalculatorRepository {
     private val original = store.get(KEY)
     private val source = original?.let { runCatching { json.parseToJsonElement(it) as? JsonArray }.getOrNull() }
     private val recovered = source.orEmpty().mapNotNull { json.decodeOrNull(CalculationHistory.serializer(), it) }
@@ -159,10 +167,12 @@ class StoredHistoryRepository(private val store: StringStore) : CalculatorReposi
                 entry
             } else entry.copy(answerOperand = Editor.withoutTree(entry.answerOperand), resultOperand = null)
         }
-        if (damaged && original != null) store.preserveUnreadable(KEY, original)
-        // Reserve IDs before saving entries. A failed write may skip an ID, but cannot reuse one.
-        store.put(ID_KEY, lastId.toString())
-        store.put(KEY, json.encodeToString(next))
+        withContext(ioDispatcher) {
+            if (damaged && original != null) store.preserveUnreadable(KEY, original)
+            // Reserve IDs before saving entries. A failed write may skip an ID, but cannot reuse one.
+            store.put(ID_KEY, lastId.toString())
+            store.put(KEY, json.encodeToString(next))
+        }
         entries.value = next
     }
 

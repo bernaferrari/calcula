@@ -2,6 +2,7 @@ package com.bernaferrari.calculator.ui.graph
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bernaferrari.calculator.AppGraph
 import com.bernaferrari.calculator.data.GraphDocument
 import com.bernaferrari.calculator.data.GraphStore
 import com.bernaferrari.calculator.data.SavedGraph
@@ -14,14 +15,25 @@ import com.bernaferrari.calculator.domain.input.ExpressionEditor
 import com.bernaferrari.calculator.domain.input.Key
 import com.bernaferrari.calculator.domain.library.Constant
 import com.bernaferrari.calculator.domain.math.Curve
-import com.bernaferrari.calculator.domain.math.UserFunctions
+import com.bernaferrari.calculator.domain.math.UserFunction
+import com.bernaferrari.calculator.domain.repository.PreferencesRepository
 import com.bernaferrari.calculator.domain.model.AngleUnit
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
@@ -54,22 +66,49 @@ data class GraphState(
     val viewport: Viewport = Viewport(),
     /** Every slider ever made, so a letter deleted and typed again comes back where it was. */
     val parameters: Map<Char, Parameter> = emptyMap(),
-    val compilation: GraphCompilation = GraphCompilation(),
+    internal val compiled: CompiledGraph = CompiledGraph.EMPTY,
+    /** The person's own functions, part of the language the curves are read in. */
+    val userFunctions: List<UserFunction> = emptyList(),
 ) {
     val activeFunction: GraphFunction get() = functions[active.coerceIn(0, functions.lastIndex)]
     val canAdd: Boolean get() = functions.size < MAX_FUNCTIONS && functions.none { it.text.isBlank() }
     val canPickExample: Boolean get() = canAdd || functions.any { it.text.isBlank() }
 
+    // Compiled once per logical state, lazily, so copies sharing inputs share the work.
+    private val resolved: CompiledGraph by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        compiled.takeIf { it.matches(functions, parameters, userFunctions) }
+            ?: CompiledGraph.compile(functions, parameters, userFunctions)
+    }
+
     /** The parameters the functions use right now, each with a slider. */
-    val used: List<Char> get() = compilation.resolve(functions, parameters).first
+    val used: List<Char> get() = resolved.used
 
     /** The letter the keypad hands out next, or null once all four are in use. */
-    val nextParameter: Char? = PARAMETERS.firstOrNull { it !in used }
+    val nextParameter: Char? get() = PARAMETERS.firstOrNull { it !in used }
 
     fun parameter(name: Char): Parameter = parameters[name] ?: Parameter()
 
     /** Each function compiled with the sliders' current values; null while blank or incomplete. */
-    val curves: List<Curve?> get() = compilation.resolve(functions, parameters).second
+    val curves: List<Curve?> get() = resolved.curves
+
+    /** A copy whose compiled curves are settled, for keeping and handing to other threads. */
+    internal fun withCompiled(): GraphState =
+        if (compiled.matches(functions, parameters, userFunctions)) this
+        else copy(compiled = CompiledGraph.compile(functions, parameters, userFunctions))
+
+    // The compilation is a cache of what the rest already decides: equality is logical state.
+    override fun equals(other: Any?): Boolean = other is GraphState &&
+        functions == other.functions && active == other.active && viewport == other.viewport &&
+        parameters == other.parameters && userFunctions == other.userFunctions
+
+    override fun hashCode(): Int {
+        var result = functions.hashCode()
+        result = 31 * result + active
+        result = 31 * result + viewport.hashCode()
+        result = 31 * result + parameters.hashCode()
+        result = 31 * result + userFunctions.hashCode()
+        return result
+    }
 
     /** Mid-equation (`x² + y²` with no `=` yet, or nothing after it): unfinished rather than wrong. */
     fun pending(index: Int): Boolean {
@@ -78,20 +117,29 @@ data class GraphState(
     }
 }
 
-/** One cached compilation per graph; viewport, cursor and active-row changes reuse it. */
-class GraphCompilation {
-    private var key: Triple<List<String>, Map<Char, Parameter>, List<com.bernaferrari.calculator.domain.math.UserFunction>>? = null
-    private var result: Pair<List<Char>, List<Curve?>> = emptyList<Char>() to emptyList()
+/** The curves of one graph, compiled once and immutable: safe to share between snapshots. */
+class CompiledGraph internal constructor(
+    private val texts: List<String>,
+    private val parameters: Map<Char, Parameter>,
+    private val userFunctions: List<UserFunction>,
+    /** The slider parameters in use, in alphabetical order. */
+    val used: List<Char>,
+    /** Each function compiled with the sliders' current values; null while blank or incomplete. */
+    val curves: List<Curve?>,
+) {
+    internal fun matches(functions: List<GraphFunction>, parameters: Map<Char, Parameter>, userFunctions: List<UserFunction>): Boolean =
+        functions.map { it.text } == texts && parameters == this.parameters && userFunctions == this.userFunctions
 
-    fun resolve(functions: List<GraphFunction>, parameters: Map<Char, Parameter>): Pair<List<Char>, List<Curve?>> {
-        val next = Triple(functions.map { it.text }, parameters, UserFunctions.all)
-        if (key != next) {
-            val used = next.first.flatMap { Curve.parameters(it) }.distinct().sorted()
+    companion object {
+        val EMPTY = CompiledGraph(emptyList(), emptyMap(), emptyList(), emptyList(), emptyList())
+
+        fun compile(functions: List<GraphFunction>, parameters: Map<Char, Parameter>, userFunctions: List<UserFunction> = emptyList()): CompiledGraph {
+            val texts = functions.map { it.text }
+            val used = texts.flatMap { Curve.parameters(it, userFunctions) }.distinct().sorted()
             val values = used.associateWith { parameters[it]?.value ?: 1.0 }
-            result = used to next.first.map { if (it.isBlank()) null else Curve.compile(it, AngleUnit.RADIANS, values) }
-            key = next
+            val curves = texts.map { if (it.isBlank()) null else Curve.compile(it, AngleUnit.RADIANS, values, userFunctions) }
+            return CompiledGraph(texts, parameters, userFunctions, used, curves)
         }
-        return result
     }
 }
 
@@ -108,8 +156,13 @@ const val PARAMETERS = "abcd"
  * as graphs everywhere do. Everything is kept between launches.
  */
 @OptIn(FlowPreview::class)
-class GraphViewModel(private val store: GraphStore) : ViewModel() {
-    private val _state = MutableStateFlow(store.load()?.toState() ?: GraphState())
+class GraphViewModel(
+    private val store: GraphStore,
+    private val preferences: PreferencesRepository? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val persistenceScope: CoroutineScope = AppGraph.persistenceScope,
+) : ViewModel() {
+    private val _state = MutableStateFlow((store.load()?.toState() ?: GraphState()).withCompiled())
     val state: StateFlow<GraphState> = _state
 
     private val _recent = MutableStateFlow(store.loadRecent())
@@ -120,27 +173,45 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
     /** The recent graphs worth showing: everything but the one on screen now. */
     fun visibleRecent(): List<SavedGraph> = visibleRecent(_recent.value, _state.value)
 
+    // Disk writes are serialized and off the main thread; test dispatchers keep them synchronous.
+    private val persistMutex = Mutex()
+
+    private suspend fun saveDocument(document: GraphDocument) = persistMutex.withLock {
+        withContext(ioDispatcher) { store.save(document) }
+    }
+
+    private fun persist(block: suspend () -> Unit) =
+        persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) { block() }
+
     init {
         // Pans and slider drags change the state every frame; the disk only needs where they stop.
-        _state.drop(1).debounce(400).onEach { store.save(it.toDocument()) }.launchIn(viewModelScope)
+        _state.drop(1).debounce(400).onEach { saveDocument(it.toDocument()) }.launchIn(viewModelScope)
+        if (preferences != null) {
+            viewModelScope.launch {
+                preferences.getUserPreferences().map { it.functions }.distinctUntilChanged().collect { fns ->
+                    _state.update { it.copy(userFunctions = fns).withCompiled() }
+                }
+            }
+        }
     }
 
     public override fun onCleared() {
-        store.save(_state.value.toDocument())
+        val document = _state.value.toDocument()
+        persist { saveDocument(document) }
         keep(_state.value)
     }
 
     /** Puts the current graph in recent and starts a blank one. */
     fun onNewGraph() {
         keep(_state.value)
-        _state.value = GraphState(functions = listOf(GraphFunction(Editor())))
+        _state.value = GraphState(functions = listOf(GraphFunction(Editor())), userFunctions = _state.value.userFunctions).withCompiled()
     }
 
     /** Brings a recent graph back; the one on screen goes to recent first, so nothing is lost. */
     fun onRestore(id: Long) {
         val saved = _recent.value.firstOrNull { it.id == id } ?: return
         keep(_state.value)
-        _state.value = saved.document.toState()
+        _state.value = saved.document.toState(userFunctions = _state.value.userFunctions).withCompiled()
         keep(_state.value)
     }
 
@@ -169,7 +240,10 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
         val changed = change(_recent.value).sortedByDescending { it.savedAt }
         val unpinned = changed.filterNot { it.pinned }.take(RECENT_LIMIT).map { it.id }.toSet()
         _recent.value = changed.filter { it.pinned || it.id in unpinned }
-        store.saveRecent(_recent.value)
+        val graphs = _recent.value
+        persist {
+            persistMutex.withLock { withContext(ioDispatcher) { store.saveRecent(graphs) } }
+        }
     }
 
     fun onKey(key: Key) {
@@ -204,7 +278,7 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
     fun onActivate(index: Int) = _state.update { it.copy(active = index.coerceIn(0, it.functions.lastIndex)) }
 
     fun onAdd() = _state.update {
-        if (!it.canAdd) it else it.copy(functions = it.functions + GraphFunction(Editor()), active = it.functions.size)
+        if (!it.canAdd) it else it.copy(functions = it.functions + GraphFunction(Editor()), active = it.functions.size).withCompiled()
     }
 
     fun onRemove(index: Int) {
@@ -215,10 +289,10 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
 
     private fun removeAt(index: Int) = _state.update {
         if (it.functions.size <= 1) {
-            it.copy(functions = listOf(GraphFunction(Editor())), active = 0)
+            it.copy(functions = listOf(GraphFunction(Editor())), active = 0).withCompiled()
         } else {
             val functions = it.functions.filterIndexed { i, _ -> i != index }
-            it.copy(functions = functions, active = (if (index < it.active) it.active - 1 else it.active).coerceIn(0, functions.lastIndex))
+            it.copy(functions = functions, active = (if (index < it.active) it.active - 1 else it.active).coerceIn(0, functions.lastIndex)).withCompiled()
         }
     }
 
@@ -234,7 +308,7 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
             )
             state.canAdd -> state.copy(functions = state.functions + example, active = state.functions.size)
             else -> state
-        }
+        }.withCompiled()
     }
 
     fun onViewport(viewport: Viewport) = _state.update { it.copy(viewport = viewport) }
@@ -247,18 +321,18 @@ class GraphViewModel(private val store: GraphStore) : ViewModel() {
      */
     fun onParameter(name: Char, value: Double, snapped: Boolean = true) = _state.update { s ->
         val p = s.parameter(name)
-        s.copy(parameters = s.parameters + (name to p.copy(value = if (snapped) snap(value, p) else value.coerceIn(p.min, p.max))))
+        s.copy(parameters = s.parameters + (name to p.copy(value = if (snapped) snap(value, p) else value.coerceIn(p.min, p.max)))).withCompiled()
     }
 
     /** Changes a slider's range; the value stays inside it. */
     fun onRange(name: Char, min: Double, max: Double) = _state.update { s ->
         if (!(min < max) || !min.isFinite() || !max.isFinite()) return@update s
         val p = Parameter(s.parameter(name).value, min, max)
-        s.copy(parameters = s.parameters + (name to p.copy(value = snap(p.value, p))))
+        s.copy(parameters = s.parameters + (name to p.copy(value = snap(p.value, p)))).withCompiled()
     }
 
     private fun editActive(change: (Editor) -> Editor) = _state.update { s ->
-        s.copy(functions = s.functions.mapIndexed { i, f -> if (i == s.active) GraphFunction(change(f.editor)) else f })
+        s.copy(functions = s.functions.mapIndexed { i, f -> if (i == s.active) GraphFunction(change(f.editor)) else f }).withCompiled()
     }
 
     companion object {
@@ -300,7 +374,7 @@ private fun GraphState.toDocument() = GraphDocument(
     parameters = parameters.map { (k, v) -> k.toString() to StoredParameter(v.value, v.min, v.max) }.toMap(),
 )
 
-internal fun GraphDocument.toState(): GraphState {
+internal fun GraphDocument.toState(userFunctions: List<UserFunction> = emptyList()): GraphState {
     val functions = functions.take(MAX_FUNCTIONS).map { GraphFunction(Editor(it)) }.ifEmpty { listOf(GraphFunction(Editor())) }
     return GraphState(
         functions = functions,
@@ -309,5 +383,6 @@ internal fun GraphDocument.toState(): GraphState {
         parameters = parameters.mapNotNull { (k, v) ->
             k.singleOrNull()?.takeIf { it in PARAMETERS }?.let { it to Parameter(v.value, v.min, v.max) }
         }.toMap(),
+        userFunctions = userFunctions,
     )
 }

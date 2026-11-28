@@ -24,6 +24,8 @@ internal sealed interface Expression {
     }
 
     @Serializable @SerialName("c") data class Constant(val name: String) : Expression
+    @Serializable @SerialName("v") data class Var(val name: Char) : Expression
+    @Serializable @SerialName("p") data class Param(val name: Char) : Expression
     @Serializable @SerialName("u") data class Unary(val op: String, val input: Expression) : Expression
     @Serializable @SerialName("b") data class Binary(val op: Char, val left: Expression, val right: Expression) : Expression
     @Serializable @SerialName("f") data class Call(val name: String, val input: Expression, val angle: AngleUnit) : Expression
@@ -74,3 +76,6 @@ internal sealed interface Expression {
         }
     }
 }
+
+internal fun Expression.isPercent(): Boolean = this is Expression.Unary &&
+    (op == "%" || (op == "−" && input.isPercent()))

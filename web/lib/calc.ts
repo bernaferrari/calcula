@@ -29,7 +29,8 @@ const RAD = Math.PI / 180;
 class Parser {
   private i = 0;
   private percent = false;
-  constructor(private readonly s: string) {}
+  private readonly s: string;
+  constructor(s: string) { this.s = s; }
 
   end() {
     // Unclosed parentheses are fine; anything else left over is not.
@@ -64,7 +65,7 @@ class Parser {
 
   private power(): number {
     const base = this.postfix();
-    if (this.eat("^")) return base ** this.unary();
+    if (this.eat("^")) return power(base, this.unary());
     return base;
   }
 
@@ -134,6 +135,19 @@ function apply(name: (typeof FUNCTIONS)[number], x: number): number {
     case "log": return Math.log10(x);
     case "abs": return Math.abs(x);
   }
+}
+
+/** Real powers, with rational odd-denominator exponents of negatives kept real: (−8)^(1/3) = −2. */
+function power(b: number, e: number): number {
+  if (b >= 0 || e === Math.floor(e)) return b ** e;
+  for (let q = 1; q <= 1000; q += 2) {
+    const p = Math.round(e * q);
+    if (Math.abs(e - p / q) < 1e-9) {
+      const mag = (-b) ** e;
+      return p % 2 !== 0 ? -mag : mag;
+    }
+  }
+  return Number.NaN;
 }
 
 function factorial(n: number): number {

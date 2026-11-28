@@ -37,3 +37,22 @@ class StatisticsTest {
         assertNull(Statistics.summarize(emptyList()))
     }
 }
+
+class StatisticsSqrtTest {
+    private fun Decimal.s() = NumberFormatter.format(this, 12)
+
+    @Test fun verySmallValues() {
+        // 1E-500 and 3E-500 would expand to hundreds of digits with toPlainString.
+        val s = Statistics.summarize(listOf(Decimal("1E-500"), Decimal("3E-500")))!!
+        assertEquals("2E−500", s.mean.s())
+        assertEquals("1E−500", s.populationSd.s())
+        assertEquals("1.41421356237E−500", s.sampleSd!!.s())
+    }
+
+    @Test fun veryLargeValues() {
+        val s = Statistics.summarize(listOf(Decimal("1E500"), Decimal("3E500")))!!
+        assertEquals("2E500", s.mean.s())
+        assertEquals("1E500", s.populationSd.s())
+        assertEquals("1.41421356237E500", s.sampleSd!!.s())
+    }
+}

@@ -30,8 +30,17 @@ class Decimal private constructor(val unscaled: BigInteger, val scale: Int) : Co
 
     fun signum(): Int = unscaled.signum()
 
-    /** Number of significant digits in the unscaled value (1 for zero). */
+    private var cachedPrecision: Int = 0
+
+    /** Number of significant digits in the unscaled value (1 for zero), computed at most once. */
     fun precision(): Int {
+        cachedPrecision.let { if (it != 0) return it }
+        val digits = computePrecision()
+        cachedPrecision = digits
+        return digits
+    }
+
+    private fun computePrecision(): Int {
         if (unscaled.isZero()) return 1
         val magnitude = unscaled.abs()
         // A lower bound for log10(2) gives a starting digit count. Compare with an
@@ -154,13 +163,28 @@ class Decimal private constructor(val unscaled: BigInteger, val scale: Int) : Co
 
     fun stripTrailingZeros(): Decimal {
         if (unscaled.isZero()) return ZERO
+        if (!unscaled.rem(BigInteger.TEN).isZero()) return this
         var u = unscaled
         var s = scale
+        // Strip trailing zeros in doubling steps, so hundreds or thousands of them cost
+        // O(log n) divisions instead of one each. Then halve the step back down for the exact count.
+        var step = 1
         while (true) {
-            val (q, r) = u.divideAndRemainder(BigInteger.TEN)
+            val divisor = pow10(step)
+            val (q, r) = u.divideAndRemainder(divisor)
             if (!r.isZero()) break
             u = q
-            s--
+            s -= step
+            if (step < 1 shl 20) step = step shl 1
+        }
+        while (step > 1) {
+            step = step shr 1
+            val divisor = pow10(step)
+            val (q, r) = u.divideAndRemainder(divisor)
+            if (r.isZero()) {
+                u = q
+                s -= step
+            }
         }
         return Decimal(u, s)
     }
@@ -221,7 +245,10 @@ class Decimal private constructor(val unscaled: BigInteger, val scale: Int) : Co
 
         internal fun fromUnscaled(coefficient: BigInteger, scale: Int): Decimal = Decimal(coefficient, scale)
 
-        private val powers = List(64) { BigInteger.TEN.pow(it) }
+        private val powers: List<BigInteger> = run {
+            var p = BigInteger.ONE
+            List(128) { p.also { p = p.multiply(BigInteger.TEN) } }
+        }
 
         private fun pow10(n: Int): BigInteger =
             if (n in powers.indices) powers[n] else BigInteger.TEN.pow(n)

@@ -3,6 +3,7 @@ package com.bernaferrari.calculator.ui.converter
 import androidx.lifecycle.SavedStateHandle
 import com.bernaferrari.calculator.domain.convert.Category
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class ConverterViewModelTest {
@@ -26,6 +27,26 @@ class ConverterViewModelTest {
         vm.onDelete()
         assertEquals("21", vm.state.value.bottomText)
         assertEquals("−6.11111111111", vm.state.value.topText)
+    }
+
+    @Test fun scientificNotationSeedExpandsWithinReason() {
+        val vm = vm()
+        vm.seed("2.5E3")
+        // Typing into it expands the shorthand, but only once digits are needed.
+        vm.onDelete()
+        assertEquals("250", vm.state.value.input)
+        val small = ConverterViewModel(SavedStateHandle())
+        small.seed("1.2E−4")
+        small.onDigit('5')
+        assertTrue(small.state.value.input.replace("−", "-").removeSuffix("5").toDouble() in 0.0001..0.00013)
+    }
+
+    @Test fun hugeExponentsStayInScientificNotation() {
+        val vm = vm()
+        vm.seed("1E500")
+        vm.onDigit('2')
+        // 1E500 expanded would be hundreds of zeros; it stays scientific instead.
+        assertTrue(vm.state.value.input.length < 40, vm.state.value.input)
     }
 
     @Test fun negateDecimalAndSwap() {

@@ -142,21 +142,18 @@ class CalculatorTest {
     }
 
     @Test fun chainingReplaysTheSavedExpressionWithItsOriginalFunction() {
-        val before = com.bernaferrari.calculator.domain.math.UserFunctions.all
-        try {
-            com.bernaferrari.calculator.domain.math.UserFunctions.all =
-                listOf(com.bernaferrari.calculator.domain.math.UserFunction("testfn", "exp(x)+42"))
-            val (first, _) = Calculator.press(CalcState(editor = Editor("testfn(100)")), Key.EQUALS)
-            val restored = first.copy(editor = Editor(first.editor.text).restoreAnswer(first.editor.saveAnswer()))
-            com.bernaferrari.calculator.domain.math.UserFunctions.all =
-                listOf(com.bernaferrari.calculator.domain.math.UserFunction("testfn", "0"))
-            val subtract = Calculator.press(restored, Key.MINUS).first
-            val (result, outcome) = Calculator.press(Calculator.insertText(subtract, "exp(100)"), Key.EQUALS)
-            assertEquals("42", result.editor.text)
-            assertEquals(false, (outcome as Outcome.Evaluated).approximate)
-        } finally {
-            com.bernaferrari.calculator.domain.math.UserFunctions.all = before
-        }
+        val original = listOf(com.bernaferrari.calculator.domain.math.UserFunction("testfn", "exp(x)+42"))
+        val (first, _) = Calculator.press(CalcState(editor = Editor("testfn(100)"), functions = original), Key.EQUALS)
+        // The function has since changed, but the saved tree keeps what it meant.
+        val changed = listOf(com.bernaferrari.calculator.domain.math.UserFunction("testfn", "0"))
+        val restored = first.copy(
+            editor = Editor(first.editor.text).restoreAnswer(first.editor.saveAnswer()),
+            functions = changed,
+        )
+        val subtract = Calculator.press(restored, Key.MINUS).first
+        val (result, outcome) = Calculator.press(Calculator.insertText(subtract, "exp(100)"), Key.EQUALS)
+        assertEquals("42", result.editor.text)
+        assertEquals(false, (outcome as Outcome.Evaluated).approximate)
     }
 
     @Test fun chainedTrigRetainsItsOriginalAngleMode() {

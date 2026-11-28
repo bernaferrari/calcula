@@ -34,6 +34,8 @@ object AndroidPlatform {
     @SuppressLint("StaticFieldLeak")
     internal lateinit var context: Context
 
+    internal val isInitialized: Boolean get() = ::context.isInitialized
+
     fun init(context: Context) {
         this.context = context.applicationContext
     }
@@ -133,4 +135,15 @@ actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit {
             context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     }
+}
+
+actual suspend fun androidx.compose.ui.platform.Clipboard.setPlainText(text: String) =
+    setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText("", text)))
+
+actual suspend fun androidx.compose.ui.platform.Clipboard.getPlainText(): String? {
+    val clip = getClipEntry()?.clipData ?: return null
+    if (clip.itemCount <= 0) return null
+    val item = clip.getItemAt(0)
+    return item.text?.toString()
+        ?: if (AndroidPlatform.isInitialized) item.coerceToText(AndroidPlatform.context)?.toString() else null
 }

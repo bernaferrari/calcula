@@ -7,12 +7,21 @@ import com.bernaferrari.calculator.data.StoredPreferencesRepository
 import com.bernaferrari.calculator.domain.repository.CalculatorRepository
 import com.bernaferrari.calculator.domain.repository.PreferencesRepository
 import com.bernaferrari.calculator.platform.keyValueStore
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** The app's few long-lived objects, created on first use. */
 object AppGraph {
     private val store by lazy { keyValueStore() }
-    val preferences: PreferencesRepository by lazy { StoredPreferencesRepository(store) }
-    val history: CalculatorRepository by lazy { StoredHistoryRepository(store) }
+
+    /** Outlives any screen's view model, so a write started as a screen closes still lands. */
+    val persistenceScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
+    }
+    val preferences: PreferencesRepository by lazy { StoredPreferencesRepository(store, Dispatchers.Default) }
+    val history: CalculatorRepository by lazy { StoredHistoryRepository(store, Dispatchers.Default) }
     val graph: GraphStore by lazy { StoredGraphStore(store) }
 }
 

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bernaferrari.calculator.data.SavedGraph
 import com.bernaferrari.calculator.domain.input.Editor
+import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.platform.formatDate
 import com.bernaferrari.calculator.resources.*
 import com.bernaferrari.calculator.ui.calculator.DisplayFormatter
@@ -209,6 +210,7 @@ internal fun GraphLibrarySheet(
     graphs: List<SavedGraph>,
     colors: List<Color>,
     formatter: DisplayFormatter,
+    userFunctions: List<UserFunction> = emptyList(),
     onRestore: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onDelete: (Long) -> Unit,
@@ -239,11 +241,11 @@ internal fun GraphLibrarySheet(
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             if (pinned.isNotEmpty()) {
                 item("pinned") { SectionLabel(stringResource(Res.string.graph_pinned)) }
-                items(pinned, key = { it.id }) { LibraryRow(it, colors, formatter, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
+                items(pinned, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
             }
             if (recent.isNotEmpty()) {
                 item("recent") { SectionLabel(stringResource(Res.string.graph_recent)) }
-                items(recent, key = { it.id }) { LibraryRow(it, colors, formatter, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
+                items(recent, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
             }
         }
     }
@@ -265,13 +267,14 @@ private fun LibraryRow(
     saved: SavedGraph,
     colors: List<Color>,
     formatter: DisplayFormatter,
+    userFunctions: List<UserFunction>,
     onRestore: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val graph = remember(saved.document) { saved.document.toState() }
+    val graph = remember(saved.document, userFunctions) { saved.document.toState(userFunctions).withCompiled() }
     val dismiss = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = dismiss,

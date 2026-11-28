@@ -5,12 +5,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.bernaferrari.calculator.data.*
 import com.bernaferrari.calculator.domain.input.Calculator
+import com.bernaferrari.calculator.domain.input.CalculatorWork
 import com.bernaferrari.calculator.domain.input.Key
 import com.bernaferrari.calculator.domain.model.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
@@ -19,14 +21,14 @@ class CalculatorViewModelTest {
     private val models = ViewModelStore()
     private var count = 0
     private val store = MemoryStringStore()
-    private val preferences = StoredPreferencesRepository(store)
-    private val history = StoredHistoryRepository(store)
+    private val preferences = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+    private val history = StoredHistoryRepository(store, UnconfinedTestDispatcher())
     @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @AfterTest fun tearDown() = runTest { models.clearAndAwait(); Dispatchers.resetMain() }
     private fun vm(
         saved: SavedStateHandle = SavedStateHandle(),
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(),
-    ) = CalculatorViewModel(history, preferences, saved, dispatcher).also { models.put("vm${count++}", it) }
+    ) = CalculatorViewModel(history, preferences, saved, dispatcher, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher())).also { models.put("vm${count++}", it) }
     private fun snapshot(saved: SavedStateHandle) = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
 
     @Test fun initialHintStyleMatchesDefaultPreferences() {
@@ -163,5 +165,62 @@ class CalculatorViewModelTest {
         listOf(Key.D2, Key.PLUS, Key.D2, Key.EQUALS).forEach(calculator::onKey)
         calculator.onRestore(listOf(deleted))
         assertEquals(setOf("2", "4"), history.getAllHistory().first().map { it.result }.toSet())
+    }
+
+    @Test fun moreDigitsShowsLoadingWhilePending() = runTest {
+        val calculator = vm(dispatcher = StandardTestDispatcher(testScheduler))
+        listOf(Key.D1, Key.DIVIDE, Key.D3, Key.EQUALS).forEach(calculator::onKey)
+        calculator.state.first { it.resultShown && it.resultDisplay?.canRefine == true }
+        calculator.onMoreDigits()
+        assertTrue(calculator.state.value.refiningDigits)
+        runCurrent()
+        assertFalse(calculator.state.value.refiningDigits)
+    }
+
+    @Test fun refinementExhaustionDisablesAndSignals() = runTest {
+        val calculator = vm(dispatcher = StandardTestDispatcher(testScheduler))
+        listOf(Key.D1, Key.DIVIDE, Key.D3, Key.EQUALS).forEach(calculator::onKey)
+        calculator.state.first { it.resultShown && it.resultDisplay?.canRefine == true }
+        var failed = false
+        val job = kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch {
+            calculator.refinementFailed.first()
+            failed = true
+        }
+        // A worker that comes back with nothing, like a refinement timing out.
+        CalculatorWork.remote = { CalculatorWork.Reply() }
+        try {
+            calculator.onMoreDigits()
+            runCurrent()
+            assertTrue(failed)
+            assertFalse(calculator.state.value.refiningDigits)
+            assertFalse(calculator.state.value.resultDisplay?.canRefine == true)
+        } finally {
+            CalculatorWork.remote = null
+            job.cancel()
+        }
+    }
+
+    @Test fun backToBackMemoryOperationsKeepBothMutations() = runTest {
+        val calculator = vm()
+        listOf(Key.D4, Key.PLUS, Key.D2, Key.EQUALS).forEach(calculator::onKey)
+        calculator.state.first { it.resultShown }
+        // Store and rename fired one after another: the rename must not lose the store.
+        calculator.onStoreMemory()
+        calculator.onRenameMemory(0, "answer")
+        val memories = preferences.getUserPreferences().first().memories
+        assertEquals(1, memories.size)
+        assertEquals("6", memories.single().value)
+        assertEquals("answer", memories.single().label)
+        // Two rapid renames compose instead of the second clobbering the first's base.
+        calculator.onRenameMemory(0, "the")
+        calculator.onRenameMemory(0, "the answer")
+        assertEquals("the answer", preferences.getUserPreferences().first().memories.single().label)
+    }
+
+    @Test fun localEpochDayDiffersAcrossTimezonesAtTheSameInstant() {
+        val instant = kotlin.time.Instant.parse("2026-06-15T01:30:00Z")
+        val losAngeles = localEpochDay(instant, kotlinx.datetime.TimeZone.of("America/Los_Angeles"))
+        val tokyo = localEpochDay(instant, kotlinx.datetime.TimeZone.of("Asia/Tokyo"))
+        assertEquals(tokyo, losAngeles + 1)
     }
 }

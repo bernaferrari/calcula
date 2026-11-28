@@ -57,3 +57,9 @@ expect fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit
 /** Offers text to the system's share sheet; on the web, the browser's, or a download without one. */
 @Composable
 expect fun rememberTextSharer(): (text: String) -> Unit
+
+/** Plain text onto the system clipboard. */
+expect suspend fun androidx.compose.ui.platform.Clipboard.setPlainText(text: String)
+
+/** Plain text from the system clipboard, or null when it holds none. */
+expect suspend fun androidx.compose.ui.platform.Clipboard.getPlainText(): String?

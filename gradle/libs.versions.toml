@@ -14,6 +14,7 @@ kotlin = "2.4.21"
 materialKolor = "6.0.0"
 nav3Lifecycle = "2.11.0"
 node = "26.13.1"
+robolectric = "4.14.1"
 serialization = "1.13.0"
 skiko = "0.156.1"
 ws = "8.23.0"
@@ -31,6 +32,9 @@ compose-material-icons-extended = "org.jetbrains.compose.material:material-icons
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "jetbrainsMaterial3" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "jetbrainsCompose" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "jetbrainsCompose" }
+compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "jetbrainsCompose" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "jetbrainsCompose" }
+robolectric-lib = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "jetbrainsCompose" }
 kotlinx-browser = "org.jetbrains.kotlinx:kotlinx-browser:0.5.0"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

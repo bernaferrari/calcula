@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
@@ -13,7 +14,10 @@ import platform.Foundation.create
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
+import platform.UIKit.UISceneActivationStateForegroundActive
+import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
+import platform.CoreGraphics.CGRectMake
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -81,17 +85,42 @@ actual val systemConfirmsCopy: Boolean = false
 actual fun ImageBitmap.encodePng(): ByteArray =
     Image.makeFromBitmap(asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)
 
+/** The topmost presented controller of the key window, where a share sheet can anchor. */
+private fun topViewController(): platform.UIKit.UIViewController? {
+    val scenes = UIApplication.sharedApplication.connectedScenes
+    val windows = scenes.flatMap { scene ->
+        ((scene as? UIWindowScene)?.windows ?: emptyList<Any?>()).mapNotNull { it as? platform.UIKit.UIWindow }
+    }
+    val sceneWindows = scenes.mapNotNull { scene ->
+        (scene as? UIWindowScene)?.takeIf { scene.activationState == UISceneActivationStateForegroundActive }
+    }.firstOrNull()?.windows?.mapNotNull { it as? platform.UIKit.UIWindow }
+    val window = sceneWindows?.firstOrNull { it.isKeyWindow() }
+        ?: sceneWindows?.firstOrNull()
+        ?: windows.firstOrNull { it.isKeyWindow() }
+        ?: windows.firstOrNull()
+    var top = window?.rootViewController
+    while (top?.presentedViewController != null) top = top.presentedViewController
+    return top
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun presentShareSheet(items: List<Any>) {
+    val top = topViewController() ?: return
+    val sheet = UIActivityViewController(items, null)
+    // iPad shows the sheet as a popover, which needs somewhere to point; arrowless at the center.
+    sheet.popoverPresentationController?.let { popover ->
+        popover.sourceView = top.view
+        top.view.bounds.useContents {
+            popover.sourceRect = CGRectMake(origin.x + size.width / 2, origin.y + size.height / 2, 0.0, 0.0)
+        }
+        popover.permittedArrowDirections = 0u
+    }
+    top.presentViewController(sheet, animated = true, completion = null)
+}
+
 @Composable
 actual fun rememberTextSharer(): (text: String) -> Unit = remember {
-    { text ->
-        var top = UIApplication.sharedApplication.keyWindow?.rootViewController
-        while (top?.presentedViewController != null) top = top.presentedViewController
-        if (top != null) {
-            val sheet = UIActivityViewController(listOf(text), null)
-            sheet.popoverPresentationController?.sourceView = top.view
-            top.presentViewController(sheet, animated = true, completion = null)
-        }
-    }
+    { text -> presentShareSheet(listOf(text)) }
 }
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
@@ -99,14 +128,14 @@ actual fun rememberTextSharer(): (text: String) -> Unit = remember {
 actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit = remember {
     { png, _ ->
         val data = png.usePinned { NSData.create(bytes = it.addressOf(0), length = png.size.toULong()) }
-        val image = UIImage.imageWithData(data)
-        var top = UIApplication.sharedApplication.keyWindow?.rootViewController
-        while (top?.presentedViewController != null) top = top.presentedViewController
-        if (image != null && top != null) {
-            val sheet = UIActivityViewController(listOf(image), null)
-            // iPad shows the sheet as a popover, which needs somewhere to point.
-            sheet.popoverPresentationController?.sourceView = top.view
-            top.presentViewController(sheet, animated = true, completion = null)
-        }
+        UIImage.imageWithData(data)?.let { image -> presentShareSheet(listOf(image)) }
     }
 }
+
+@OptIn(ExperimentalForeignApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+actual suspend fun androidx.compose.ui.platform.Clipboard.setPlainText(text: String) =
+    setClipEntry(androidx.compose.ui.platform.ClipEntry.withPlainText(text))
+
+@OptIn(ExperimentalForeignApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+actual suspend fun androidx.compose.ui.platform.Clipboard.getPlainText(): String? =
+    getClipEntry()?.getPlainText()

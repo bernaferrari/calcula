@@ -8,6 +8,8 @@ import com.bernaferrari.calculator.domain.math.*
 import com.bernaferrari.calculator.domain.model.*
 import com.bernaferrari.calculator.ui.calculator.CalculatorViewModel
 import com.bernaferrari.calculator.ui.stats.StatisticsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
@@ -17,18 +19,18 @@ import kotlin.test.*
 class FollowupRegressionTest {
     private val models = ViewModelStore()
     @BeforeTest fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
-    @AfterTest fun cleanup() = runTest { models.clearAndAwait(); UserFunctions.all = emptyList(); Dispatchers.resetMain() }
+    @AfterTest fun cleanup() = runTest { models.clearAndAwait(); Dispatchers.resetMain() }
 
     @Test fun implicitMultiplicationSubstitutesEveryVariable() {
-        UserFunctions.all = listOf(UserFunction("sq", "xx"), UserFunction("wave", "xsin(x)"), UserFunction("tax", "x*2"), UserFunction("total", "tax(x)+x"))
-        assertEquals(Decimal(9), CalcEngine.evaluate("sq(3)"))
-        assertEquals("15", NumberFormatter.format(CalcEngine.evaluate("wave(30)")))
-        assertEquals(Decimal(9), CalcEngine.evaluate("total(3)"))
+        val functions = listOf(UserFunction("sq", "xx"), UserFunction("wave", "xsin(x)"), UserFunction("tax", "x*2"), UserFunction("total", "tax(x)+x"))
+        assertEquals(Decimal(9), CalcEngine.evaluate("sq(3)", functions = functions))
+        assertEquals("15", NumberFormatter.format(CalcEngine.evaluate("wave(30)", functions = functions)))
+        assertEquals(Decimal(9), CalcEngine.evaluate("total(3)", functions = functions))
     }
     @Test fun eightFunctionLevelsAreAllowed() {
         val names = listOf("aa", "bb", "cc", "dd", "ff", "gg", "hh", "ii")
-        UserFunctions.all = names.mapIndexed { i, name -> UserFunction(name, if (i == 7) "x" else "${names[i + 1]}(x)") }
-        assertEquals(Decimal(2), CalcEngine.evaluate("aa(2)"))
+        val functions = names.mapIndexed { i, name -> UserFunction(name, if (i == 7) "x" else "${names[i + 1]}(x)") }
+        assertEquals(Decimal(2), CalcEngine.evaluate("aa(2)", functions = functions))
     }
     @Test fun clearingRpnPreservesNotation() {
         assertEquals(Notation.SCIENTIFIC, Rpn.press(RpnState(stack = listOf(Decimal(2)), notation = Notation.SCIENTIFIC), Key.CLEAR).first.notation)
@@ -41,21 +43,21 @@ class FollowupRegressionTest {
     }
     @Test fun libraryFunctionsRoundRpnLikeKeypadOperations() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true, decimalPlaces = 2) }
         val saved = SavedStateHandle(mapOf("rpn_stack" to arrayOf("2")))
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs, saved, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.onInsertText("√(")
         assertEquals("1.41", saved.get<Array<String>>("rpn_stack")!!.first())
     }
     @Test fun libraryRpnOperationsRecordHistoryAndReportDomainErrors() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true) }
-        val history = StoredHistoryRepository(store)
+        val history = StoredHistoryRepository(store, UnconfinedTestDispatcher())
         val saved = SavedStateHandle(mapOf("rpn_stack" to arrayOf("9")))
-        val vm = CalculatorViewModel(history, prefs, saved, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(history, prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.onInsertText("√(")
         assertEquals("3", history.getAllHistory().first().single().result)
@@ -67,10 +69,10 @@ class FollowupRegressionTest {
     }
     @Test fun libraryFunctionsAcceptLargeRpnArguments() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true) }
         val saved = SavedStateHandle(mapOf("rpn_stack" to arrayOf("1.234567890123456E5000")))
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs, saved, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.onInsertText("abs(")
         assertEquals(Decimal("1.23456789012346E5000"), Decimal(saved.get<Array<String>>("rpn_stack")!!.first()))
@@ -89,7 +91,7 @@ class FollowupRegressionTest {
     @Test fun editingHistoryClearsOldSelection() = runTest {
         val store = MemoryStringStore()
         val saved = SavedStateHandle()
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), StoredPreferencesRepository(store), saved)
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), StoredPreferencesRepository(store, UnconfinedTestDispatcher()), saved, persistenceScope = CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.loadExpression("12345")
         vm.onSelect(Span(0, 5))
