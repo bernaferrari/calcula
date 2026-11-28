@@ -62,11 +62,15 @@ The engine is in `shared/src/commonMain/.../domain/math/`; `CalcEngine` is the e
 ```bash
 ./gradlew :shared:testAndroidHostTest
 ./gradlew :shared:compileKotlinWasmJs :shared:compileKotlinIosSimulatorArm64
+python3 scripts/check-localization.py
+cd web && node --test lib/*.test.mjs
 ```
 
-There is no CI, so these checks are local only. The tests cover evaluation, history delete and undo, preferences, state restore, decimal arithmetic and the error bounds of the series; the differential tests use a fixed seed, so failures reproduce. The report is at `shared/build/reports/tests/testAndroidHostTest/index.html`.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to `main` and every pull request: localization and the web tests on Ubuntu, the shared tests plus the WasmJS compile on Ubuntu, and the iOS simulator compile on macOS.
 
-Nothing checks the UI. When you change it, try large fonts, reduced motion, both flick directions, history undo after a new calculation, and graph pan, zoom, trace and export.
+The tests cover evaluation, history delete and undo, preferences, state restore, decimal arithmetic and the error bounds of the series; the differential tests use a fixed seed, so failures reproduce. `ComposeSmokeTest` runs real Compose UI on the JVM through Robolectric as part of `:shared:testAndroidHostTest` — key flick gestures, history deletion with its undo snackbar, and graph rows with parameter sliders. The report is at `shared/build/reports/tests/testAndroidHostTest/index.html`.
+
+The smoke tests only touch a few interactions. When you change the UI beyond them, try large fonts, reduced motion, both flick directions, history undo after a new calculation, and graph pan, zoom, trace and export.
 
 ## Store screenshots and icon
 

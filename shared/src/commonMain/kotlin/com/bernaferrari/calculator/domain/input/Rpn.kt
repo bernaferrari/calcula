@@ -6,6 +6,7 @@ import com.bernaferrari.calculator.domain.math.CalcError
 import com.bernaferrari.calculator.domain.math.CalcException
 import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.math.NumberFormatter
+import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.domain.model.AUTO_DECIMALS
 import com.bernaferrari.calculator.domain.model.AngleUnit
 
@@ -24,6 +25,8 @@ data class RpnState(
     val angleUnit: AngleUnit = AngleUnit.DEGREES,
     val decimalPlaces: Int = AUTO_DECIMALS,
     val notation: Notation = Notation.NORMAL,
+    /** The person's own functions, part of the language operations are evaluated in. */
+    val functions: List<UserFunction> = emptyList(),
 )
 
 sealed interface RpnOutcome {
@@ -50,7 +53,7 @@ object Rpn {
                 val x = c.stack.firstOrNull() ?: Decimal.ZERO
                 c.copy(stack = listOf(x) + c.stack.ifEmpty { listOf(Decimal.ZERO) }, lift = false) to RpnOutcome.None
             }
-            Key.CLEAR -> RpnState(angleUnit = s.angleUnit, decimalPlaces = s.decimalPlaces, notation = s.notation) to RpnOutcome.Cleared
+            Key.CLEAR -> RpnState(angleUnit = s.angleUnit, decimalPlaces = s.decimalPlaces, notation = s.notation, functions = s.functions) to RpnOutcome.Cleared
             Key.DELETE -> delete(s) to RpnOutcome.None
             Key.PARENS -> commit(s).let { c -> c.copy(stack = swap(c.stack), lift = true) } to RpnOutcome.None
             Key.LPAREN -> commit(s).let { c -> c.copy(stack = c.stack.drop(1) + c.stack.take(1), lift = true) } to RpnOutcome.None
@@ -80,7 +83,7 @@ object Rpn {
     /** Puts a number (a result from the tape, memory) on the stack. */
     fun pushNumber(state: RpnState, number: String, checkCancelled: () -> Unit = {}): RpnState {
         val value = try {
-            CalcEngine.evaluateValue(number, state.angleUnit, checkCancelled = checkCancelled).displayValue
+            CalcEngine.evaluateValue(number, state.angleUnit, checkCancelled = checkCancelled, functions = state.functions).displayValue
         } catch (_: CalcException) {
             return state
         } catch (_: ArithmeticException) {
@@ -155,7 +158,7 @@ object Rpn {
 
     /** Evaluates [expression] and replaces the [consumed] top values with its result. */
     private fun run(c: RpnState, expression: String, consumed: Int, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> = try {
-        val value = CalcEngine.evaluateValue(expression, c.angleUnit, checkCancelled = checkCancelled)
+        val value = CalcEngine.evaluateValue(expression, c.angleUnit, checkCancelled = checkCancelled, functions = c.functions)
         val result = Calculator.formatResult(value.displayValue, c.decimalPlaces, c.notation)
         val shown = Decimal(result.replace('−', '-'))
         val approximate = !value.provenExact || !value.exact || shown != value.v

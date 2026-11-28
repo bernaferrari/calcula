@@ -1,6 +1,5 @@
 package com.bernaferrari.calculator.domain.math
 
-import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
 
 /** A function of x the person wrote themselves: `tip(x) = x×0.18`. */
@@ -13,17 +12,13 @@ data class UserFunction(val name: String, val body: String)
  * few levels deep, so functions can build on each other.
  */
 object UserFunctions {
-    /** The functions in effect everywhere: calculator, preview, RPN, graph. */
-    @Volatile
-    var all: List<UserFunction> = emptyList()
-
     private val reserved = Tokenizer.FUNCTIONS.toSet() + setOf("e", "x", "y", "pi")
 
     /** Lowercase letters, 2 to 8 of them, and not a name the calculator already uses. */
     fun isValidName(name: String, taken: Collection<String> = emptyList()): Boolean =
         name.length in 2..8 && name.all { it in 'a'..'z' } && name !in reserved && name !in taken
 
-    fun expand(text: String, functions: List<UserFunction> = all): String {
+    fun expand(text: String, functions: List<UserFunction> = emptyList()): String {
         ExpressionLimits.check(text)
         if (functions.isEmpty()) return text
         val ordered = functions.sortedByDescending { it.name.length }

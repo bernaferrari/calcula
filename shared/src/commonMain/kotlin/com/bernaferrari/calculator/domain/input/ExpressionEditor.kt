@@ -7,7 +7,7 @@ import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.math.Expression
 import com.bernaferrari.calculator.domain.math.SymbolicNumber
 import com.bernaferrari.calculator.domain.math.Tokenizer
-import com.bernaferrari.calculator.domain.math.UserFunctions
+import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.domain.model.AngleUnit
 
 /** An expression being typed, with the cursor as an index into [text]. */
@@ -57,18 +57,19 @@ data class Editor(
         expression: String, angle: AngleUnit, checkCancelled: () -> Unit,
         displaySettled: ((CalcEngine.Value) -> Boolean)? = null,
         timeBudgetMillis: Long = 600,
+        functions: List<UserFunction> = emptyList(),
     ): CalcEngine.Value {
         if (expression == text) {
             savedExpression?.let(Expression::restore)?.let { tree ->
                 return CalcEngine.evaluateValue(Tokenizer.BOUND_ANSWER.toString(), angle,
-                    CalcEngine.Value(Decimal.ZERO, tree = tree), checkCancelled, displaySettled, timeBudgetMillis)
+                    CalcEngine.Value(Decimal.ZERO, tree = tree), checkCancelled, displaySettled, timeBudgetMillis, functions = functions)
             }
         }
         val operand = answer
         if (Tokenizer.BOUND_ANSWER in expression) throw CalcException(CalcError.SYNTAX)
         val bound = if (operand == null) expression else
             expression.replaceRange(operand.start, operand.end, Tokenizer.BOUND_ANSWER.toString())
-        return CalcEngine.evaluateValue(bound, angle, operand?.value, checkCancelled, displaySettled, timeBudgetMillis)
+        return CalcEngine.evaluateValue(bound, angle, operand?.value, checkCancelled, displaySettled, timeBudgetMillis, functions = functions)
     }
 
     internal fun wrapAnswer(): Editor = Editor("($text)", answer = answer?.shift(1))
@@ -96,8 +97,9 @@ object ExpressionEditor {
 
     /** Names that are inserted as `name(` and deleted as a unit, the person's own included. */
     private val BUILT_IN = Tokenizer.FUNCTIONS
-    private val FUNCTIONS: List<String>
-        get() = (BUILT_IN + UserFunctions.all.map { it.name }).sortedByDescending { it.length }
+
+    private fun allFunctions(functions: List<UserFunction>): List<String> =
+        (BUILT_IN + functions.map { it.name }).sortedByDescending { it.length }
 
     /** True if the character can end an operand, so an operator or `)` may follow it. */
     fun endsOperand(c: Char?): Boolean = c != null && (c.isDigit() || c == '.' || c == ')' || c == 'π' || c == 'e' || c == 'x' || c == 'y' || c in "abcd" || c in POSTFIX_END)
@@ -147,8 +149,8 @@ object ExpressionEditor {
     fun insertRaw(e: Editor, text: String): Editor = insert(e, text)
 
     /** Inserts a whole factor at a token boundary, with visible multiplication on either side. */
-    fun insertFactor(e: Editor, factor: String): Editor {
-        val cursor = snap(e.text, e.cursor)
+    fun insertFactor(e: Editor, factor: String, functions: List<UserFunction> = emptyList()): Editor {
+        val cursor = snap(e.text, e.cursor, functions)
         var index = 0
         // Keep a numeric literal intact, including its exponent, when tapping inside it.
         while (index < cursor) {
@@ -180,47 +182,49 @@ object ExpressionEditor {
         return if (open > 0 && endsOperand(e.left)) insert(e, ")") else e
     }
 
-    fun delete(e: Editor): Editor {
+    fun delete(e: Editor, functions: List<UserFunction> = emptyList()): Editor {
         if (e.cursor == 0) return e
         val before = e.text.substring(0, e.cursor)
         val length = when {
             before.endsWith("⁻¹") -> 2
-            before.endsWith("(") -> FUNCTIONS.firstOrNull { before.endsWith("$it(") }?.let { it.length + 1 } ?: 1
+            before.endsWith("(") -> allFunctions(functions).firstOrNull { before.endsWith("$it(") }?.let { it.length + 1 } ?: 1
             else -> 1
         }
         return replace(e, e.cursor - length, e.cursor, "")
     }
 
     /** Moves the cursor one step left (−1) or right (+1), hopping over function names whole. */
-    fun nudge(e: Editor, direction: Int): Editor {
+    fun nudge(e: Editor, direction: Int, functions: List<UserFunction> = emptyList()): Editor {
+        val names = allFunctions(functions)
         val before = e.text.substring(0, e.cursor)
         val after = e.text.substring(e.cursor)
         val step = if (direction < 0) {
             when {
                 before.isEmpty() -> 0
                 before.endsWith("⁻¹") -> -2
-                before.endsWith("(") -> -(FUNCTIONS.firstOrNull { before.endsWith("$it(") }?.let { it.length + 1 } ?: 1)
+                before.endsWith("(") -> -(names.firstOrNull { before.endsWith("$it(") }?.let { it.length + 1 } ?: 1)
                 else -> -1
             }
         } else {
             when {
                 after.isEmpty() -> 0
                 after.startsWith("⁻¹") -> 2
-                else -> FUNCTIONS.firstOrNull { after.startsWith("$it(") }?.let { it.length + 1 } ?: 1
+                else -> names.firstOrNull { after.startsWith("$it(") }?.let { it.length + 1 } ?: 1
             }
         }
         return e.copy(cursor = e.cursor + step)
     }
 
-    fun moveCursor(e: Editor, position: Int): Editor = e.copy(cursor = snap(e.text, position.coerceIn(0, e.text.length)))
+    fun moveCursor(e: Editor, position: Int, functions: List<UserFunction> = emptyList()): Editor =
+        e.copy(cursor = snap(e.text, position.coerceIn(0, e.text.length), functions))
 
     fun openParentheses(text: String): Int =
         // Each side of a graph's equation balances its own parentheses.
         text.substringAfterLast('=').let { side -> side.count { it == '(' } - side.count { it == ')' } }
 
     /** Keeps the cursor out of the middle of a function name like `si|n(`. */
-    private fun snap(text: String, position: Int): Int {
-        for (name in FUNCTIONS) {
+    private fun snap(text: String, position: Int, functions: List<UserFunction> = emptyList()): Int {
+        for (name in allFunctions(functions)) {
             var index = text.indexOf("$name(")
             while (index >= 0) {
                 val end = index + name.length + 1

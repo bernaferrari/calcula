@@ -23,7 +23,9 @@ kotlin {
         minSdk = 26
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
         androidResources { enable = true }
-        withHostTest { }
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
     }
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
@@ -69,6 +71,14 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+    }
+}
+
+kotlin.sourceSets.named("androidHostTest") {
+    dependencies {
+        implementation(libs.compose.ui.test.junit4)
+        implementation(libs.robolectric.lib)
+        runtimeOnly(libs.compose.ui.test.manifest)
     }
 }
 

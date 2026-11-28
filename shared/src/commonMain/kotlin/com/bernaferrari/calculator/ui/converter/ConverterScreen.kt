@@ -56,6 +56,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -69,8 +71,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.ArrowDropUp
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -97,6 +98,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bernaferrari.calculator.resources.*
+import com.bernaferrari.calculator.platform.setPlainText
 import com.bernaferrari.calculator.ui.containerTransform
 import com.bernaferrari.calculator.domain.convert.Category
 import com.bernaferrari.calculator.domain.convert.MeasureUnit
@@ -125,7 +127,8 @@ fun ConverterScreen(
     val reduceMotion = com.bernaferrari.calculator.ui.calculator.LocalReduceMotion.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(seed) { if (seed != null) viewModel.seed(seed) }
-    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val settings: SettingsViewModel = viewModel { SettingsViewModel() }
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val haptics = rememberHaptics(enabled = { prefs.hapticFeedback }, sounds = { prefs.soundEnabled })
@@ -193,7 +196,7 @@ fun ConverterScreen(
                                     onActivate = { haptics.tap(); picking = null; viewModel.onActivate(top = top) },
                                     onCopy = { value ->
                                         haptics.confirm()
-                                        clipboard.setText(AnnotatedString(value.replace('.', formatter.decimal).replace('−', '-')))
+                                        scope.launch { clipboard.setPlainText(value.replace('.', formatter.decimal).replace('−', '-')) }
                                     },
                                     onPickUnit = { haptics.tap(); picking = if (picking == top) null else top },
                                     modifier = Modifier.weight(1f),

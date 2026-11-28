@@ -35,8 +35,11 @@ object CalcEngine {
     private val HUNDRED = Decimal(100)
     private val LIMIT = Decimal.ONE.scaleByPowerOfTen(10_000)
 
-    fun evaluate(expression: String, angleUnit: AngleUnit = AngleUnit.DEGREES): Decimal =
-        evaluateValue(expression, angleUnit).displayValue
+    fun evaluate(
+        expression: String,
+        angleUnit: AngleUnit = AngleUnit.DEGREES,
+        functions: List<UserFunction> = emptyList(),
+    ): Decimal = evaluateValue(expression, angleUnit, functions = functions).displayValue
 
     // A bound answer is a single operand in the editor, with its own captured expression tree.
     internal fun evaluateValue(
@@ -48,6 +51,7 @@ object CalcEngine {
         timeBudgetMillis: Long = 600,
         requestedDigits: Int? = null,
         startingDigits: Int? = null,
+        functions: List<UserFunction> = emptyList(),
     ): Value {
         val started = TimeSource.Monotonic.markNow()
         val checkpoint = {
@@ -55,12 +59,12 @@ object CalcEngine {
             if (started.elapsedNow() >= timeBudgetMillis.milliseconds) throw CalcException(CalcError.TIME_LIMIT)
         }
         checkpoint()
-        val tokens = Tokenizer.tokenize(expression, answer?.let { Token.Num(it.v, it.error, it.symbolic, it.tree) })
+        val tokens = Tokenizer.tokenize(expression, answer?.let { Token.Num(it.v, it.error, it.symbolic, it.tree) }, functions)
         if (tokens.isEmpty()) throw CalcException(CalcError.SYNTAX)
-        val parsed = Parser(tokens, angleUnit, checkpoint).parseAll()
+        val parsed = ExpressionParser(tokens, angleUnit, allowVariables = false, checkCancelled = checkpoint).parseAll()
         val retained = parsed.takeIf { it.fitsBudget() }
         val tree = if (retained != null || answer?.tree == null) parsed else
-            Parser(Tokenizer.tokenize(expression, Token.Num(answer.v, answer.error, answer.symbolic)), angleUnit, checkpoint).parseAll()
+            ExpressionParser(Tokenizer.tokenize(expression, Token.Num(answer.v, answer.error, answer.symbolic), functions), angleUnit, checkCancelled = checkpoint).parseAll()
         val constants = DecimalConstants(checkpoint)
         val passes = if (requestedDigits == null) {
             sequenceOf(MC.precision, 80, 160)
@@ -103,9 +107,13 @@ object CalcEngine {
         return result.copy(tree = retained ?: tree.takeIf { it.fitsBudget() })
     }
 
-    fun evaluateOrNull(expression: String, angleUnit: AngleUnit = AngleUnit.DEGREES): Decimal? =
+    fun evaluateOrNull(
+        expression: String,
+        angleUnit: AngleUnit = AngleUnit.DEGREES,
+        functions: List<UserFunction> = emptyList(),
+    ): Decimal? =
         try {
-            evaluate(expression, angleUnit)
+            evaluate(expression, angleUnit, functions)
         } catch (e: CalcException) {
             null
         } catch (e: ArithmeticException) {
@@ -168,132 +176,6 @@ object CalcEngine {
         return Value(rounded, error = DecimalError.round(value, rounded, error))
     }
 
-    private class Parser(
-        private val tokens: List<Token>, private val angle: AngleUnit, private val checkCancelled: () -> Unit,
-    ) {
-        private var pos = 0
-
-        private fun peek(): Token? = tokens.getOrNull(pos)
-
-        private fun next(): Token {
-            checkCancelled()
-            return tokens.getOrNull(pos++) ?: throw CalcException(CalcError.SYNTAX)
-        }
-
-        fun parseAll(): Expression {
-            val value = additive()
-            if (pos != tokens.size) throw CalcException(CalcError.SYNTAX)
-            return value
-        }
-
-        private fun additive(): Expression {
-            var left = multiplicative()
-            while (true) {
-                val op = (peek() as? Token.Op)?.symbol
-                if (op != '+' && op != '−') break
-                pos++
-                val right = multiplicative()
-                left = Expression.Binary(op, left, right)
-            }
-            return left
-        }
-
-        private fun multiplicative(): Expression {
-            var left = unary()
-            while (true) {
-                val token = peek()
-                when {
-                    token is Token.Op && token.symbol == '×' -> {
-                        pos++
-                        left = Expression.Binary('×', left, unary())
-                    }
-                    token is Token.Op && token.symbol == '÷' -> {
-                        pos++
-                        left = Expression.Binary('÷', left, unary())
-                    }
-                    token != null && token.startsOperand() -> {
-                        left = Expression.Binary('×', left, power())
-                    }
-                    else -> return left
-                }
-            }
-        }
-
-        private fun unary(): Expression {
-            val token = peek()
-            if (token is Token.Op && token.symbol == '−') {
-                pos++
-                val inner = unary()
-                return Expression.Unary("−", inner)
-            }
-            if (token is Token.Op && token.symbol == '+') {
-                pos++
-                return unary()
-            }
-            return power()
-        }
-
-        private fun power(): Expression {
-            val base = postfix()
-            val token = peek()
-            if (token is Token.Op && token.symbol == '^') {
-                pos++
-                if (peek() == null) throw CalcException(CalcError.SYNTAX)
-                val exponent = unary()
-                return Expression.Binary('^', base, exponent)
-            }
-            return base
-        }
-
-        private fun postfix(): Expression {
-            var value = primary()
-            while (true) {
-                val token = peek() as? Token.Postfix ?: return value
-                pos++
-                checkCancelled()
-                value = Expression.Unary(token.symbol, value)
-            }
-        }
-
-        private fun primary(): Expression {
-            return when (val token = next()) {
-                is Token.Num -> token.tree?.let { if (it.isPercent()) Expression.Unary("group", it) else it } ?: Expression.Number(
-                    token.value.unscaled.toString(), token.value.scale(), Expression.encodeRadius(token.error), token.symbolic?.save(),
-                )
-                is Token.Const -> Expression.Constant(token.name)
-                is Token.LParen -> group().let { if (it.isPercent()) Expression.Unary("group", it) else it }
-                is Token.Func -> {
-                    val arg = if (peek() is Token.LParen) {
-                        pos++
-                        group()
-                    } else {
-                        power()
-                    }
-                    if (token.name == "exp") Expression.Binary('^', Expression.Constant("e"), arg)
-                    else Expression.Call(token.name, arg, angle)
-                }
-                is Token.Root -> Expression.Unary(if (token.degree == 2) "√" else "∛", postfix())
-                else -> throw CalcException(CalcError.SYNTAX)
-            }
-        }
-
-        /** Parses the inside of a parenthesis; the closing one is optional at the very end. */
-        private fun group(): Expression {
-            if (peek() == null) throw CalcException(CalcError.SYNTAX)
-            val inner = additive()
-            when (peek()) {
-                is Token.RParen -> pos++
-                null -> Unit
-                else -> throw CalcException(CalcError.SYNTAX)
-            }
-            return inner
-        }
-
-    }
-
-    private fun Expression.isPercent(): Boolean = this is Expression.Unary &&
-        (op == "%" || (op == "−" && input.isPercent()))
-
     private class Evaluation(private val context: MathContext, private val checkCancelled: () -> Unit) {
         private val trig by lazy(LazyThreadSafetyMode.NONE) { DecimalTrig(context, checkCancelled) }
 
@@ -302,6 +184,7 @@ object CalcEngine {
             return when (node) {
                 is Expression.Number -> node.value().let { it.symbolic?.let(::symbolicValue) ?: it }
                 is Expression.Constant -> symbolicValue(if (node.name == "π") SymbolicNumber.PI else SymbolicNumber.E)
+                is Expression.Var, is Expression.Param -> throw CalcException(CalcError.SYNTAX)
                 is Expression.Unary -> unary(node)
                 is Expression.Binary -> if (node.isAdditive()) {
                     if (simplifyAdditions) additive(node) else binary(node, simplifyAdditions = false)
@@ -539,9 +422,6 @@ object CalcEngine {
         }
 
     }
-
-    private fun Token.startsOperand(): Boolean =
-        this is Token.Num || this is Token.Const || this is Token.Var || this is Token.LParen || this is Token.Func || this is Token.Root
 
     private fun divide(a: Decimal, b: Decimal, context: MathContext): Decimal {
         if (b.signum() == 0) throw CalcException(CalcError.DIVIDE_BY_ZERO)

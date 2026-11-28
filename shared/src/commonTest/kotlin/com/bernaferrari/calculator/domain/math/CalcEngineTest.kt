@@ -324,3 +324,39 @@ class CalcEngineTest {
         assertEquals("0.000001", eval("10^−6"))
     }
 }
+
+class DecimalInternalsTest {
+    @Test fun precisionCountsSignificantDigits() {
+        kotlin.test.assertEquals(1, Decimal.ZERO.precision())
+        kotlin.test.assertEquals(1, Decimal(0).precision())
+        kotlin.test.assertEquals(3, Decimal("123").precision())
+        kotlin.test.assertEquals(3, Decimal("-123").precision())
+        kotlin.test.assertEquals(3, Decimal("1.23").precision())
+        kotlin.test.assertEquals(4, Decimal("-123.4").precision())
+        kotlin.test.assertEquals(1, Decimal("1E500").precision())
+        kotlin.test.assertEquals(2, Decimal("25E-500").precision())
+    }
+
+    @Test fun stripTrailingZerosKeepsValuesWithoutZeros() {
+        kotlin.test.assertEquals(Decimal("1.23"), Decimal("1.23").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal("-1.23"), Decimal("-1.23").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal.ZERO, Decimal("0.00").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal.ZERO, Decimal("0").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal("1.5"), Decimal("1.5000").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal("12.5"), Decimal("12.500000").stripTrailingZeros())
+        kotlin.test.assertEquals(Decimal("-12.5"), Decimal("-12.500000").stripTrailingZeros())
+    }
+
+    @Test fun stripTrailingZerosHandlesHundredsOfZeros() {
+        val zeros = "0".repeat(500)
+        val stripped = Decimal("1.2" + zeros).stripTrailingZeros()
+        kotlin.test.assertEquals(Decimal("1.2"), stripped)
+        kotlin.test.assertEquals(2, stripped.precision())
+        // Thousands of zeros past the decimal point, on a negative value.
+        val negative = Decimal("-3." + "1" + "0".repeat(1200)).stripTrailingZeros()
+        kotlin.test.assertEquals(Decimal("-3.1"), negative)
+        // An integer with hundreds of trailing zeros becomes negative scale, not a loop.
+        val big = Decimal("25" + "0".repeat(600)).stripTrailingZeros()
+        kotlin.test.assertEquals(Decimal("2.5E601"), big)
+    }
+}

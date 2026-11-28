@@ -25,6 +25,7 @@ import com.bernaferrari.calculator.domain.model.DecimalSeparator
 import com.bernaferrari.calculator.domain.repository.CalculatorRepository
 import com.bernaferrari.calculator.domain.repository.PreferencesRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
 import com.bernaferrari.calculator.AppGraph
 import com.bernaferrari.calculator.domain.input.Rpn
 import com.bernaferrari.calculator.domain.input.RpnOutcome
@@ -91,6 +93,8 @@ data class CalculatorUiState(
     /** There's a number on screen worth storing (not nothing, not zero): M+, M− and Keep light up. */
     val canStore: Boolean = false,
     val functions: List<UserFunction> = emptyList(),
+    /** True while a "more digits" refinement is running. */
+    val refiningDigits: Boolean = false,
     /** Flicks the person reassigned, resolved to what they do. */
     val flicks: Map<String, CustomFlick?> = emptyMap(),
     /** Reverse Polish entry; [stack] then holds X, Y, Z… as numbers, X as typed while typing. */
@@ -101,12 +105,19 @@ data class CalculatorUiState(
     val openParentheses: Int get() = ExpressionEditor.openParentheses(text).coerceAtLeast(0)
 }
 
+/** The calendar day in the person's own timezone, so usage counts flip at local midnight. */
+internal fun localEpochDay(
+    instant: kotlin.time.Instant,
+    timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
+): Long = instant.toLocalDateTime(timeZone).date.toEpochDays().toLong()
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalculatorViewModel(
     private val historyRepository: CalculatorRepository = AppGraph.history,
     private val preferences: PreferencesRepository = AppGraph.preferences,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val evaluationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val persistenceScope: CoroutineScope = AppGraph.persistenceScope,
 ) : ViewModel() {
     private val calc = MutableStateFlow(
         CalcState(
@@ -120,7 +131,7 @@ class CalculatorViewModel(
         ),
     )
     private val generation = MutableStateFlow(0)
-    private data class ExtendedDisplay(val number: NumericDisplay? = null, val canRequestMore: Boolean = true)
+    private data class ExtendedDisplay(val number: NumericDisplay? = null, val canRequestMore: Boolean = true, val loading: Boolean = false)
     private val extended = MutableStateFlow(ExtendedDisplay())
     private val rpn = MutableStateFlow(
         RpnState(
@@ -137,9 +148,13 @@ class CalculatorViewModel(
     private val _events = MutableSharedFlow<Outcome>(extraBufferCapacity = 8)
     val events: SharedFlow<Outcome> = _events
 
-    private data class PreviewInput(val editor: Editor, val angle: AngleUnit, val decimals: Int, val notation: Notation)
+    /** Emitted when asking for more digits yields nothing further (timeout or exhausted precision). */
+    private val _refinementFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val refinementFailed: SharedFlow<Unit> = _refinementFailed
 
-    private fun CalcState.previewInput() = PreviewInput(editor.copy(cursor = 0), angleUnit, decimalPlaces, notation)
+    private data class PreviewInput(val editor: Editor, val angle: AngleUnit, val decimals: Int, val notation: Notation, val functions: List<UserFunction>)
+
+    private fun CalcState.previewInput() = PreviewInput(editor.copy(cursor = 0), angleUnit, decimalPlaces, notation, functions)
 
     private val preview = calc
         .map { it.previewInput() }
@@ -147,16 +162,43 @@ class CalculatorViewModel(
         .mapLatest { input ->
             if (Calculator.isPlainNumber(input.editor.text)) return@mapLatest input to null
             delay(60)
-            input to CalculatorWork.preview(input.editor, input.angle, input.decimals, input.notation)
+            input to CalculatorWork.preview(input.editor, input.angle, input.decimals, input.notation, input.functions)
         }
         .flowOn(evaluationDispatcher)
+
+    private data class InertInput(
+        val editor: Editor,
+        val resultShown: Boolean,
+        val inverse: Boolean,
+        val selection: Span?,
+        val functions: List<UserFunction>,
+    )
+
+    // Which keys make no sense right now, recomputed only when the expression itself changes.
+    private val inertBase = calc
+        .map { InertInput(it.editor, it.resultShown, it.inverse, it.selection, it.functions) }
+        .distinctUntilChanged()
+        .map { input ->
+            Calculator.inertKeys(
+                CalcState(
+                    editor = input.editor,
+                    resultShown = input.resultShown,
+                    inverse = input.inverse,
+                    selection = input.selection,
+                    functions = input.functions,
+                ),
+            ) - setOf(Key.UNDO, Key.REDO)
+        }
 
     private val prefs = preferences.getUserPreferences()
     private val settings = prefs.stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
+    private data class Quad(val calc: CalcState, val rpn: RpnState, val extended: ExtendedDisplay, val inert: Set<Key>)
+
     val state: StateFlow<CalculatorUiState> = combine(
-        combine(calc, rpn, steps, extended) { a, b, _, digits -> Triple(a, b, digits) }, preview, historyRepository.getRecentHistory(limit = 200), prefs, generation,
-    ) { (calc, rpn, extended), (previewInput, previewResult), history, prefs, generation ->
+        combine(calc, rpn, steps, extended, inertBase) { a, b, _, digits, inert -> Quad(a, b, digits, inert) },
+        preview, historyRepository.getRecentHistory(limit = 200), prefs, generation,
+    ) { (calc, rpn, extended, inertBase), (previewInput, previewResult), history, prefs, generation ->
         val preview = previewResult.takeIf { !calc.resultShown && previewInput == calc.previewInput() }
         CalculatorUiState(
             text = calc.editor.text,
@@ -168,6 +210,7 @@ class CalculatorViewModel(
                 it.copy(canRefine = it.canRefine && extended.canRequestMore)
             } else null,
             extendedDisplay = extended.number,
+            refiningDigits = extended.loading,
             error = calc.error,
             inverse = calc.inverse,
             angleUnit = calc.angleUnit,
@@ -181,14 +224,14 @@ class CalculatorViewModel(
             keypadScale = prefs.keypadScale,
             decimalSeparator = prefs.decimalSeparator,
             generation = generation,
-            inert = if (prefs.rpn) setOf(Key.UNDO, Key.REDO) else Calculator.inertKeys(calc) - setOf(Key.UNDO, Key.REDO) +
+            inert = if (prefs.rpn) setOf(Key.UNDO, Key.REDO) else inertBase +
                 listOfNotNull(Key.UNDO.takeIf { undoStack.isEmpty() }, Key.REDO.takeIf { redoStack.isEmpty() }),
             selection = calc.selection,
             fraction = calc.fraction,
             memoryKeys = prefs.memoryKeys,
             memory = prefs.memories.firstOrNull()?.value,
             memories = prefs.memories,
-            canStore = storable(calc, rpn, preview?.text, prefs.rpn),
+            canStore = storable(calc, rpn, preview?.text, prefs.rpn, prefs.functions),
             functions = prefs.functions,
             flicks = FlickCatalog.resolve(prefs.flicks, prefs.functions),
             rpn = prefs.rpn,
@@ -206,6 +249,9 @@ class CalculatorViewModel(
         }
         viewModelScope.launch {
             prefs.map { it.notation }.distinctUntilChanged().collect { n -> calc.update { it.copy(notation = n) } }
+        }
+        viewModelScope.launch {
+            prefs.map { it.functions }.distinctUntilChanged().collect { f -> calc.update { it.copy(functions = f) } }
         }
     }
 
@@ -234,11 +280,12 @@ class CalculatorViewModel(
         if (pendingKeys.isEmpty() && pendingFlicks == 0 && pendingCalculations == 0) return
         val keys = pendingKeys.toMap(); val flicks = pendingFlicks; val calculations = pendingCalculations
         pendingKeys.clear(); pendingFlicks = 0; pendingCalculations = 0
-        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        val day = now / 86_400_000L
+        val instant = kotlin.time.Clock.System.now()
+        val now = instant.toEpochMilliseconds()
+        val day = localEpochDay(instant)
         // ViewModel clearing cancels viewModelScope before onCleared runs. This final write
         // needs its own lifetime, including if a repository implementation suspends.
-        kotlinx.coroutines.CoroutineScope(Dispatchers.Main.immediate).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        persistenceScope.launch(start = CoroutineStart.UNDISPATCHED) {
             preferences.update { it.copy(usage = it.usage.plus(keys, flicks, calculations, day, now)) }
         }
     }
@@ -308,18 +355,28 @@ class CalculatorViewModel(
             previousDigits < 1_000 -> 1_000
             else -> minOf(previousDigits + 500, CalcEngine.MAX_REFINEMENT_DIGITS)
         }
+        extended.update { it.copy(loading = true) }
         detailJob = viewModelScope.launch {
-            val result = withContext(evaluationDispatcher) {
-                CalculatorWork.moreDigits(snapshot.editor, requested, previousDigits)
-            }
-            if (calc.value.editor == snapshot.editor && calc.value.resultShown) {
-                val settledDigits = result?.significantDigits ?: 0
-                if (settledDigits > previousDigits) {
-                    extended.value = ExtendedDisplay(
-                        result,
-                        result?.approximate == true && settledDigits < CalcEngine.MAX_REFINEMENT_DIGITS,
-                    )
+            try {
+                val result = withContext(evaluationDispatcher) {
+                    CalculatorWork.moreDigits(snapshot.editor, requested, previousDigits)
                 }
+                if (calc.value.editor == snapshot.editor && calc.value.resultShown) {
+                    val settledDigits = result?.significantDigits ?: 0
+                    if (settledDigits > previousDigits) {
+                        extended.value = ExtendedDisplay(
+                            result,
+                            result?.approximate == true && settledDigits < CalcEngine.MAX_REFINEMENT_DIGITS,
+                            loading = false,
+                        )
+                    } else {
+                        extended.value = extended.value.copy(canRequestMore = false, loading = false)
+                        _refinementFailed.tryEmit(Unit)
+                    }
+                }
+            } finally {
+                // Cancelled mid-flight with the same snapshot still on screen: stop the spinner.
+                if (extended.value.loading) extended.value = extended.value.copy(loading = false)
             }
         }
     }
@@ -363,6 +420,7 @@ class CalculatorViewModel(
 
     private fun rpnSnapshot() = rpn.value.copy(
         angleUnit = calc.value.angleUnit, decimalPlaces = calc.value.decimalPlaces, notation = calc.value.notation,
+        functions = settings.value.functions,
     )
 
     private fun startRpnWork(operation: CalculatorWork.RpnOperation) {
@@ -395,7 +453,7 @@ class CalculatorViewModel(
         val memories = settings.value.memories
         val first = memories.firstOrNull()
         when (op) {
-            MemoryOp.CLEAR -> saveMemories(memories.drop(1))
+            MemoryOp.CLEAR -> updateMemories { it.drop(1) }
             MemoryOp.RECALL -> if (first != null) insertNumber(first.value)
             MemoryOp.ADD, MemoryOp.SUBTRACT -> viewModelScope.launch {
                 val value = currentValue() ?: return@launch
@@ -409,7 +467,7 @@ class CalculatorViewModel(
         }
     }
 
-    private fun storable(calc: CalcState, rpn: RpnState, preview: String?, rpnMode: Boolean): Boolean {
+    private fun storable(calc: CalcState, rpn: RpnState, preview: String?, rpnMode: Boolean, functions: List<UserFunction> = emptyList()): Boolean {
         val value = if (rpnMode) Rpn.x(rpn) else {
             val text = calc.editor.text
             val shown = when {
@@ -418,7 +476,7 @@ class CalculatorViewModel(
                 text.isNotEmpty() && Calculator.isPlainNumber(text) -> text
                 else -> null
             }
-            shown?.let { CalcEngine.evaluateOrNull(it) }
+            shown?.let { CalcEngine.evaluateOrNull(it, functions = functions) }
         }
         return value != null && value.signum() != 0
     }
@@ -434,11 +492,12 @@ class CalculatorViewModel(
 
     fun onRecallMemory(index: Int) { settings.value.memories.getOrNull(index)?.let { insertNumber(it.value) } }
 
-    fun onDeleteMemory(index: Int) = saveMemories(settings.value.memories.filterIndexed { i, _ -> i != index })
+    fun onDeleteMemory(index: Int) = updateMemories { list -> list.filterIndexed { i, _ -> i != index } }
 
-    fun onRenameMemory(index: Int, label: String) = saveMemories(
-        settings.value.memories.mapIndexed { i, m -> if (i == index) m.copy(label = label.trim().ifEmpty { null }) else m },
-    )
+    fun onRenameMemory(index: Int, label: String) = updateMemories { list ->
+        val trimmed = label.trim().ifEmpty { null }
+        list.mapIndexed { i, m -> if (i == index) m.copy(label = trimmed) else m }
+    }
 
     /** Adds a function of the person's own, or replaces the one with that name. */
     fun onSaveFunction(function: UserFunction) {
@@ -470,12 +529,12 @@ class CalculatorViewModel(
             if (!calc.value.resultShown) return null
         }
         val editor = calc.value.editor
-        return editor.answer?.value?.v ?: CalcEngine.evaluateOrNull(editor.text.ifEmpty { return null })
+        return editor.answer?.value?.v ?: CalcEngine.evaluateOrNull(editor.text.ifEmpty { return null }, functions = settings.value.functions)
     }
 
-    private fun saveMemories(memories: List<Memory>) {
-        viewModelScope.launch { preferences.update { it.copy(memories = memories) } }
-    }
+    /** Memory edits apply on top of the latest stored list, so back-to-back ones never clobber each other. */
+    private fun updateMemories(change: (List<Memory>) -> List<Memory>) =
+        viewModelScope.launch { preferences.update { it.copy(memories = change(it.memories)) } }
 
     /** A function picked by a flick or from the ƒ layer. */
     fun onSwipeKey(key: Key) {
@@ -484,13 +543,13 @@ class CalculatorViewModel(
     }
 
     fun onCursorMoved(position: Int) {
-        setState(calc.value.copy(editor = ExpressionEditor.moveCursor(calc.value.editor, position), resultShown = false, selection = null), record = false)
+        setState(calc.value.copy(editor = ExpressionEditor.moveCursor(calc.value.editor, position, settings.value.functions), resultShown = false, selection = null), record = false)
     }
 
     /** ‹ ›: one step left (−1) or right (+1), over `sin(` as a whole. True if the cursor moved. */
     fun onCursorStep(direction: Int): Boolean {
         val editor = calc.value.editor
-        val next = ExpressionEditor.nudge(editor, direction)
+        val next = ExpressionEditor.nudge(editor, direction, settings.value.functions)
         if (next.cursor == editor.cursor) return false
         setState(calc.value.copy(editor = next, resultShown = false, selection = null), record = false)
         return true
@@ -572,7 +631,7 @@ class CalculatorViewModel(
     }
 
     fun loadExpression(expression: String) {
-        if (expression.isNotEmpty()) setState(CalcState(editor = Editor(expression), angleUnit = calc.value.angleUnit))
+        if (expression.isNotEmpty()) setState(CalcState(editor = Editor(expression), angleUnit = calc.value.angleUnit, functions = settings.value.functions))
     }
 
     private fun setState(next: CalcState, record: Boolean = true) {
@@ -592,7 +651,7 @@ class CalculatorViewModel(
         }
         steps.value = undoStack.size to redoStack.size
         // Undo restores editing state, not old global settings.
-        calc.value = next.copy(angleUnit = settings.value.angleUnit, decimalPlaces = settings.value.decimalPlaces, notation = settings.value.notation)
+        calc.value = next.copy(angleUnit = settings.value.angleUnit, decimalPlaces = settings.value.decimalPlaces, notation = settings.value.notation, functions = settings.value.functions)
         savedState["cursor"] = next.editor.cursor
         savedState["repeat_tail"] = next.repeatTail
         savedState["inverse"] = next.inverse

@@ -61,9 +61,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -94,7 +96,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.LocalDensity
@@ -118,6 +120,7 @@ import com.bernaferrari.calculator.domain.input.NumericDisplay
 import com.bernaferrari.calculator.domain.input.ResultDisplay
 import com.bernaferrari.calculator.domain.input.Span
 import com.bernaferrari.calculator.domain.math.CalcError
+import com.bernaferrari.calculator.platform.getPlainText
 import com.bernaferrari.calculator.domain.model.CalculationHistory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -141,6 +144,7 @@ private data class Entry(
     val extendedDisplay: NumericDisplay?,
     val previewApproximate: Boolean,
     val memory: String?,
+    val refiningDigits: Boolean,
 )
 
 /**
@@ -226,7 +230,7 @@ fun CalculatorDisplay(
             )
             val entry = Entry(
                 state.text, state.cursor, state.resultShown, state.preview, state.error, state.openParentheses, state.generation, state.angleUnit, state.selection,
-                state.resultDisplay, state.extendedDisplay, state.previewApproximate, state.memory,
+                state.resultDisplay, state.extendedDisplay, state.previewApproximate, state.memory, state.refiningDigits,
             )
             // History mode is about the past: the live entry steps aside until the keypad returns.
             AnimatedVisibility(
@@ -336,7 +340,7 @@ private fun LiveEntry(
     }
     var anchor by remember { mutableStateOf<Rect?>(null) }
     val toolbar = LocalTextToolbar.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val currentOnReplace by rememberUpdatedState(onReplace)
     val currentOnCopy by rememberUpdatedState(onCopy)
     LaunchedEffect(entry.selection, entry.text, anchor) {
@@ -349,11 +353,12 @@ private fun LiveEntry(
         val start = sel.start.coerceIn(0, entry.text.length)
         val end = sel.end.coerceIn(start, entry.text.length)
         val picked = entry.text.substring(start, end)
+        val clipText = clipboard.getPlainText()?.takeIf { it.isNotEmpty() }
         toolbar.showMenu(
             rect = rect,
             onCopyRequested = if (picked.isEmpty()) null else ({ currentOnCopy(picked); select(null) }),
-            onPasteRequested = if (clipboard.hasText()) ({
-                val pasted = clipboard.getText()?.text?.let { pastable(it, formatter.decimal) }.orEmpty()
+            onPasteRequested = if (clipText != null) ({
+                val pasted = pastable(clipText, formatter.decimal)
                 select(null)
                 if (pasted.isNotEmpty()) currentOnReplace(start, end, pasted)
             }) else null,
@@ -434,8 +439,12 @@ private fun LiveEntry(
                     modifier = Modifier.weight(1f),
                 )
                 result != null -> {
-                    if (result.canRefine) {
-                        TextButton(onClick = { showExact = false; onMoreDigits() }) {
+                    if (result.canRefine || entry.refiningDigits) {
+                        TextButton(onClick = { showExact = false; onMoreDigits() }, enabled = !entry.refiningDigits) {
+                            if (entry.refiningDigits) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
                             Text(stringResource(Res.string.more_result_digits))
                         }
                     }
@@ -487,266 +496,3 @@ private fun LiveEntry(
 }
 
 private val TRIG = listOf("sin", "cos", "tan")
-
-private val LocalOpenMemory = staticCompositionLocalOf<() -> Unit> { {} }
-
-
-@Composable
-private fun MemoryChip(memory: String?, formatter: DisplayFormatter, onRecall: () -> Unit) {
-    val onOpen = LocalOpenMemory.current
-    AnimatedVisibility(memory != null, enter = if (LocalReduceMotion.current) fadeIn() else scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(), exit = if (LocalReduceMotion.current) fadeOut() else scaleOut() + fadeOut()) {
-        val shown = memory ?: return@AnimatedVisibility
-        val description = stringResource(Res.string.memory_recall_description)
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(end = 8.dp)
-                .widthIn(max = 160.dp)
-                .clip(RoundedCornerShape(50))
-                .combinedClickable(onClick = onRecall, onLongClick = onOpen)
-                .semantics { contentDescription = description },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("M", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
-                Text(formatter.number(shown), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-/**
- * Reverse Polish: the stack, X big at the bottom like any result and Y, Z, T stacked above it,
- * smaller, with their names. X shows the number as it's typed, cursor and all.
- */
-@Composable
-private fun RpnEntry(
-    state: CalculatorUiState,
-    formatter: DisplayFormatter,
-    maxFontSize: TextUnit,
-    onRecallMemory: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.End,
-        modifier = modifier.fillMaxWidth().animateContentSize(com.bernaferrari.calculator.ui.motionSpec(spring())).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
-    ) {
-        val above = state.stack.drop(1).take(3)
-        above.indices.reversed().forEach { i ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(36.dp)) {
-                Text("yzt"[i].toString(), style = MaterialTheme.typography.titleMedium, color = colors.outline)
-                FitText(
-                    formatter.number(above[i]),
-                    style = TextStyle(fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant, textAlign = TextAlign.End),
-                    maxSize = 28.sp,
-                    minSize = 14.sp,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp),
-                )
-            }
-        }
-        val x = state.stack.firstOrNull()
-        if (x == null) {
-            Text("0", style = entryStyle(maxFontSize, GoogleSansFlex), color = colors.onSurfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth())
-        } else {
-            val formatted = remember(x) { formatter.format(x, 0, null, breakable = true) }
-            ExpressionText(
-                text = formatted.text,
-                cursor = if (state.entering) formatted.text.length else null,
-                maxFontSize = maxFontSize,
-                color = colors.onSurface,
-                onTap = {},
-                selection = null,
-                onSelect = {},
-                onAnchor = {},
-            )
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            MemoryChip(state.memory, formatter, onRecallMemory)
-            val error = state.error
-            if (error != null) Text(
-                stringResource(error.message()),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.error,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AngleChip(unit: AngleUnit, onToggle: () -> Unit) {
-    val description = stringResource(Res.string.angle_toggle_description)
-    Surface(
-        onClick = onToggle,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.semantics { contentDescription = description },
-    ) {
-        AnimatedContent(unit, transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) }, label = "angle") {
-            Text(
-                stringResource(if (it == AngleUnit.DEGREES) Res.string.angle_degrees else Res.string.angle_radians),
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-    }
-}
-
-private fun CalcError.message(): StringResource = when (this) {
-    CalcError.DIVIDE_BY_ZERO -> Res.string.error_divide_by_zero
-    CalcError.DOMAIN -> Res.string.error_domain
-    CalcError.SYNTAX -> Res.string.error_syntax
-    CalcError.OVERFLOW -> Res.string.error_overflow
-    CalcError.TIME_LIMIT -> Res.string.error_time_limit
-    CalcError.PRECISION_LIMIT -> Res.string.error_precision_limit
-}
-
-private fun entryStyle(size: TextUnit, family: FontFamily) = TextStyle(
-    fontFamily = family,
-    fontSize = size,
-    letterSpacing = (-0.02).em,
-    lineHeight = size * 1.1f,
-    fontWeight = FontWeight.Normal,
-    textAlign = TextAlign.End,
-)
-
-private val EntrySteps = listOf(1f, 0.78f, 0.62f, 0.5f)
-
-/**
- * The expression in the largest size that fits on one line, stepping down to a minimum and
- * wrapping beyond that. Draws its own blinking cursor; tap to move it.
- */
-@Composable
-private fun ExpressionText(
-    text: AnnotatedString,
-    cursor: Int?,
-    maxFontSize: TextUnit,
-    color: Color,
-    onTap: (Int) -> Unit,
-    selection: TextRange?,
-    onSelect: (TextRange) -> Unit,
-    /** Where the selection sits on screen, for the copy/paste bar. */
-    onAnchor: (Rect) -> Unit,
-) {
-    val measurer = rememberTextMeasurer()
-    val cursorColor = MaterialTheme.colorScheme.primary
-    val blink = remember { Animatable(1f) }
-    LaunchedEffect(text, cursor) {
-        blink.snapTo(1f)
-        while (true) {
-            delay(550)
-            blink.animateTo(0f, tween(150))
-            delay(350)
-            blink.animateTo(1f, tween(150))
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = constraints.maxWidth
-        val family = GoogleSansFlex
-        // A few steady sizes rather than a shrink on every key: the number holds still while you
-        // type and only steps down when a step is needed, then wraps past the smallest.
-        val target = remember(text, width, maxFontSize, family) {
-            val steps = EntrySteps.map { maxFontSize.value * it }
-            steps.firstOrNull { size ->
-                measurer.measure(text, entryStyle(size.sp, family), maxLines = 1, softWrap = false, constraints = Constraints()).size.width <= width
-            } ?: steps.last()
-        }
-        val animated by animateFloatAsState(target, tween(160), label = "entrySize")
-        val fontSize = (if (LocalReduceMotion.current) target else animated).sp
-        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-        val currentOnTap by rememberUpdatedState(onTap)
-        val currentOnSelect by rememberUpdatedState(onSelect)
-        var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        val selectionColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-        LaunchedEffect(selection, layout, coordinates) {
-            val l = layout ?: return@LaunchedEffect
-            val c = coordinates ?: return@LaunchedEffect
-            if (selection == null) return@LaunchedEffect
-            val bounds = if (selection.collapsed) l.getCursorRect(selection.start.coerceAtMost(l.layoutInput.text.length))
-            else l.getPathForRange(selection.min, selection.max).getBounds()
-            onAnchor(bounds.translate(c.positionInRoot()))
-        }
-        Text(
-            text = text,
-            style = entryStyle(fontSize, GoogleSansFlex),
-            color = color,
-            onTextLayout = { layout = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { coordinates = it }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { position -> layout?.let { currentOnTap(it.getOffsetForPosition(position)) } },
-                        onDoubleTap = { position -> layout?.let { currentOnSelect(it.wordAt(position)) } },
-                        onLongPress = { layout?.let { currentOnSelect(TextRange(0, it.layoutInput.text.length)) } },
-                    )
-                }
-                .pointerInput(Unit) {
-                    // Drag along the expression and the cursor follows the finger to that exact spot.
-                    detectHorizontalDragGestures(
-                        onDragStart = { position -> layout?.let { currentOnTap(it.getOffsetForPosition(position)) } },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            layout?.let { currentOnTap(it.getOffsetForPosition(change.position)) }
-                        },
-                    )
-                }
-                .drawWithContent {
-                    val l = layout
-                    if (l != null && selection != null && !selection.collapsed) {
-                        drawPath(l.getPathForRange(selection.min, selection.max), selectionColor)
-                    }
-                    drawContent()
-                    if (l == null || selection != null) return@drawWithContent
-                    if (cursor == null || cursor > l.layoutInput.text.length) return@drawWithContent
-                    val rect = l.getCursorRect(cursor)
-                    val w = 2.5.dp.toPx()
-                    drawRect(
-                        color = cursorColor.copy(alpha = blink.value),
-                        topLeft = Offset(rect.left - w / 2, rect.top + rect.height * 0.12f),
-                        size = androidx.compose.ui.geometry.Size(w, rect.height * 0.76f),
-                    )
-                },
-        )
-    }
-}
-
-/** The number or function name under [position], or the single symbol there. */
-private fun TextLayoutResult.wordAt(position: Offset): TextRange {
-    val text = layoutInput.text.text
-    if (text.isEmpty()) return TextRange(0)
-    val at = getOffsetForPosition(position).coerceIn(0, text.length - 1)
-    fun numeric(c: Char) = c.isDigit() || c == '.' || c == ',' || c == '\u00A0' || c == '\u202F' || c == ' '
-    fun named(c: Char) = c.isLetter() || c == '⁻' || c == '¹'
-    val kind: ((Char) -> Boolean)? = when {
-        numeric(text[at]) -> ::numeric
-        named(text[at]) -> ::named
-        else -> null
-    }
-    if (kind == null) return TextRange(at, at + 1)
-    var start = at
-    while (start > 0 && kind(text[start - 1])) start--
-    var end = at + 1
-    while (end < text.length && kind(text[end])) end++
-    return TextRange(start, end)
-}
-
-/** Clipboard text as the calculator writes it: its own symbols, no grouping, `.` for decimals. */
-private fun pastable(text: String, decimal: Char): String {
-    var s = text.trim().filterNot { it.isWhitespace() || it == '\u00A0' || it == '\u202F' }
-    s = if (decimal == ',' && ',' in s) s.replace(".", "").replace(',', '.') else s.replace(",", "")
-    return s.map {
-        when (it) {
-            '*' -> '×'
-            '/', ':' -> '÷'
-            '-', '–' -> '−'
-            else -> it
-        }
-    }.joinToString("")
-}

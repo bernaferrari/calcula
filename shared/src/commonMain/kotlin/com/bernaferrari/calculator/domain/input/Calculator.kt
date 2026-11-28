@@ -11,6 +11,7 @@ import com.bernaferrari.calculator.domain.math.CalcEngine
 import com.bernaferrari.calculator.domain.math.CalcError
 import com.bernaferrari.calculator.domain.math.CalcException
 import com.bernaferrari.calculator.domain.math.NumberFormatter
+import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.domain.math.Tokenizer
 import com.bernaferrari.calculator.domain.math.Fractions
 import com.bernaferrari.calculator.domain.model.AUTO_DECIMALS
@@ -66,6 +67,8 @@ data class CalcState(
     /** The last result as a simple fraction (`³⁄₈`), when it is one; shown while [resultShown]. */
     val fraction: String? = null,
     val notation: Notation = Notation.NORMAL,
+    /** The person's own functions, part of the language this expression is read in. */
+    val functions: List<UserFunction> = emptyList(),
 )
 
 @Serializable
@@ -98,7 +101,7 @@ object Calculator {
             editor = editor.wrapAnswer()
         }
 
-        val edited = edit(editor, key, state.inverse)
+        val edited = edit(editor, key, state.inverse, state.functions)
         return state.copy(editor = edited, resultShown = false, error = null) to Outcome.None
     }
 
@@ -119,11 +122,11 @@ object Calculator {
             Key.PARENS, Key.LPAREN, Key.RPAREN -> put("($inner)")
             Key.DELETE -> put("")
             in WRAP_PREFIX -> {
-                val name = edit(Editor(), key, state.inverse).text
+                val name = edit(Editor(), key, state.inverse, state.functions).text
                 put((if (name.endsWith("(")) name else "$name(") + inner + ")")
             }
             in WRAP_POSTFIX -> {
-                val suffix = edit(Editor("1"), key, state.inverse).text.removePrefix("1")
+                val suffix = edit(Editor("1"), key, state.inverse, state.functions).text.removePrefix("1")
                 put((if ((isPlainNumber(inner) && !inner.startsWith("−")) || isWrapped(inner)) inner else "($inner)") + suffix)
             }
             else -> press(state.copy(editor = ExpressionEditor.replaceRange(state.editor, start, end, ""), resultShown = false), key)
@@ -177,15 +180,19 @@ object Calculator {
     }
 
     /** The value shown under the expression while typing, or null when it would add nothing. */
-    fun preview(text: String, angleUnit: AngleUnit, decimalPlaces: Int = AUTO_DECIMALS, notation: Notation = Notation.NORMAL): String? =
-        preview(Editor(text), angleUnit, decimalPlaces, notation)
+    fun preview(
+        text: String, angleUnit: AngleUnit, decimalPlaces: Int = AUTO_DECIMALS, notation: Notation = Notation.NORMAL,
+        functions: List<UserFunction> = emptyList(),
+    ): String? = preview(Editor(text), angleUnit, decimalPlaces, notation, functions = functions)
 
     fun preview(
         editor: Editor, angleUnit: AngleUnit, decimalPlaces: Int, notation: Notation, checkCancelled: () -> Unit = {},
-    ): String? = previewDisplay(editor, angleUnit, decimalPlaces, notation, checkCancelled)?.text
+        functions: List<UserFunction> = emptyList(),
+    ): String? = previewDisplay(editor, angleUnit, decimalPlaces, notation, checkCancelled, functions)?.text
 
     fun previewDisplay(
         editor: Editor, angleUnit: AngleUnit, decimalPlaces: Int, notation: Notation, checkCancelled: () -> Unit = {},
+        functions: List<UserFunction> = emptyList(),
     ): NumericDisplay? {
         val text = editor.text
         if (isPlainNumber(text)) return null
@@ -197,7 +204,7 @@ object Calculator {
         if (candidate.isEmpty() || isPlainNumber(candidate)) return null
         val value = try {
             editor.evaluate(candidate, angleUnit, checkCancelled,
-                displaySettled = { settles(it, decimalPlaces, notation) }, timeBudgetMillis = 220)
+                displaySettled = { settles(it, decimalPlaces, notation) }, timeBudgetMillis = 220, functions = functions)
         } catch (e: CalcException) {
             return null
         } catch (e: ArithmeticException) {
@@ -302,12 +309,12 @@ object Calculator {
         val closed = text + ")".repeat(ExpressionEditor.openParentheses(text).coerceAtLeast(0))
         return try {
             val answer = state.editor.evaluate(closed, state.angleUnit, checkCancelled,
-                displaySettled = { settles(it, state.decimalPlaces, state.notation) })
+                displaySettled = { settles(it, state.decimalPlaces, state.notation) }, functions = state.functions)
             val value = answer.displayValue
             val result = formatAnswer(answer, state.editor.answer?.value, state.decimalPlaces, state.notation)
             // Explicit rounding can change the value, so its original fraction would contradict the display.
             val fraction = when {
-                state.decimalPlaces >= 0 && CalcEngine.evaluate(result) != value -> null
+                state.decimalPlaces >= 0 && CalcEngine.evaluate(result, functions = state.functions) != value -> null
                 answer.symbolic != null -> answer.symbolic.fraction?.let(Fractions::worthShowing)
                 else -> Fractions.worthShowing(value)
             }?.let(Fractions::format)
@@ -354,7 +361,7 @@ object Calculator {
         ) NumberFormatter.exact(value) else formatted
     }
 
-    private fun edit(e: Editor, key: Key, inverse: Boolean): Editor = with(ExpressionEditor) {
+    private fun edit(e: Editor, key: Key, inverse: Boolean, functions: List<UserFunction> = emptyList()): Editor = with(ExpressionEditor) {
         when (key) {
             Key.D0 -> insertDigit(e, '0')
             Key.D1 -> insertDigit(e, '1')
@@ -375,7 +382,7 @@ object Calculator {
             Key.PARENS -> insertParenthesis(e)
             Key.LPAREN -> insertRaw(e, "(")
             Key.RPAREN -> insertClosingParenthesis(e)
-            Key.DELETE -> delete(e)
+            Key.DELETE -> delete(e, functions)
             Key.SQRT -> insertRaw(e, if (inverse) "∛" else "√")
             Key.PI -> insertRaw(e, "π")
             Key.VARIABLE -> insertRaw(e, "x")

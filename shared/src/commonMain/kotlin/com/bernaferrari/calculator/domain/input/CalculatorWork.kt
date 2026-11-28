@@ -4,7 +4,6 @@ import com.bernaferrari.calculator.domain.math.CalcError
 import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.math.NumberFormatter
 import com.bernaferrari.calculator.domain.math.UserFunction
-import com.bernaferrari.calculator.domain.math.UserFunctions
 import com.bernaferrari.calculator.domain.model.AngleUnit
 import com.bernaferrari.calculator.domain.model.Notation
 import kotlinx.coroutines.currentCoroutineContext
@@ -15,12 +14,12 @@ import kotlinx.serialization.Serializable
 internal object CalculatorWork {
     var remote: (suspend (Request) -> Reply?)? = null
 
-    suspend fun preview(editor: Editor, angle: AngleUnit, decimals: Int, notation: Notation): NumericDisplay? {
+    suspend fun preview(editor: Editor, angle: AngleUnit, decimals: Int, notation: Notation, functions: List<UserFunction> = emptyList()): NumericDisplay? {
         val worker = remote
         if (worker != null) return worker(Request(Kind.PREVIEW, editor.text, editor.saveAnswer(), angle, decimals, notation,
-            functions = UserFunctions.all, savedExpression = editor.savedExpression))?.display
+            functions = functions, savedExpression = editor.savedExpression))?.display
         val context = currentCoroutineContext()
-        return Calculator.previewDisplay(editor, angle, decimals, notation, context::ensureActive)
+        return Calculator.previewDisplay(editor, angle, decimals, notation, context::ensureActive, functions)
     }
 
     suspend fun moreDigits(editor: Editor, digits: Int, afterDigits: Int): NumericDisplay? {
@@ -38,7 +37,7 @@ internal object CalculatorWork {
             return Calculator.press(state, Key.EQUALS, context::ensureActive)
         }
         val reply = worker(Request(Kind.EQUALS, state.editor.text, state.editor.saveAnswer(), state.angleUnit,
-            state.decimalPlaces, state.notation, state.resultShown, state.repeatTail, functions = UserFunctions.all,
+            state.decimalPlaces, state.notation, state.resultShown, state.repeatTail, functions = state.functions,
             savedExpression = state.editor.savedExpression))
         val error = if (reply == null) CalcError.TIME_LIMIT else reply.error
         if (error != null) return state.copy(error = error, selection = null) to Outcome.Failed(error)
@@ -55,7 +54,7 @@ internal object CalculatorWork {
             return operation.run(state, context::ensureActive)
         }
         val reply = worker(Request(Kind.RPN, "", null, state.angleUnit, state.decimalPlaces, state.notation,
-            functions = UserFunctions.all, rpn = RpnInput.from(state, operation)))
+            functions = state.functions, rpn = RpnInput.from(state, operation)))
         if (reply == null) return state.copy(error = CalcError.TIME_LIMIT) to RpnOutcome.Failed(CalcError.TIME_LIMIT)
         val result = reply.rpn ?: return state to RpnOutcome.None
         val next = state.copy(stack = result.stack.map(::Decimal), entry = result.entry, lift = result.lift, error = reply.error)
@@ -108,15 +107,14 @@ internal object CalculatorWork {
         val afterDigits: Int = 15,
     ) {
         fun run(): Reply {
-            UserFunctions.all = functions
             val editor = Editor(text).restoreAnswer(answer).copy(savedExpression = savedExpression)
             return when (kind) {
-                Kind.PREVIEW -> Reply(display = Calculator.previewDisplay(editor, angle, decimals, notation))
+                Kind.PREVIEW -> Reply(display = Calculator.previewDisplay(editor, angle, decimals, notation, functions = functions))
                 Kind.DIGITS -> Reply(display = Calculator.moreDigits(editor, digits, afterDigits))
                 Kind.RPN -> {
                     val input = rpn ?: return Reply()
                     val state = RpnState(input.stack.map(::Decimal), input.entry, input.lift,
-                        angleUnit = angle, decimalPlaces = decimals, notation = notation)
+                        angleUnit = angle, decimalPlaces = decimals, notation = notation, functions = functions)
                     val (next, outcome) = input.operation.run(state) {}
                     val saved = RpnInput.from(next, input.operation)
                     when (outcome) {
@@ -128,7 +126,7 @@ internal object CalculatorWork {
                 }
                 Kind.EQUALS -> {
                     val state = CalcState(editor = editor, angleUnit = angle, decimalPlaces = decimals, notation = notation,
-                        resultShown = resultShown, repeatTail = repeatTail)
+                        resultShown = resultShown, repeatTail = repeatTail, functions = functions)
                     val (next, outcome) = Calculator.press(state, Key.EQUALS)
                     when (outcome) {
                         is Outcome.Evaluated -> Reply(text = outcome.result, answer = next.editor.saveAnswer(),

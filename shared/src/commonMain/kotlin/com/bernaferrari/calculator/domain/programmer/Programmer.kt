@@ -96,10 +96,17 @@ object Programmer {
                 }
                 else -> s
             }
-            ProgKey.NOT, ProgKey.LPAREN -> {
-                val tokens = if (s.resultShown) s.tokens else s.tokens
-                if (operand) s.copy(tokens = tokens + "×" + key.text, resultShown = false)
-                else s.copy(tokens = tokens + key.text, resultShown = false)
+            ProgKey.NOT -> when {
+                // After `=`, NOT works on the displayed result (the parser reads it before −u or a number).
+                s.resultShown && s.tokens.isNotEmpty() -> s.copy(tokens = listOf("NOT") + s.tokens, resultShown = false)
+                operand -> s.copy(tokens = s.tokens + "×" + key.text, resultShown = false)
+                else -> s.copy(tokens = s.tokens + key.text, resultShown = false)
+            }
+            ProgKey.LPAREN -> when {
+                // After `=`, a parenthesis starts a fresh expression.
+                s.resultShown -> s.copy(tokens = listOf("("), resultShown = false)
+                operand -> s.copy(tokens = s.tokens + "×" + key.text, resultShown = false)
+                else -> s.copy(tokens = s.tokens + key.text, resultShown = false)
             }
             ProgKey.RPAREN -> if (operand && depth(s.tokens) > 0) s.copy(tokens = s.tokens + ")") else s
             else -> {

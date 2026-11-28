@@ -3,6 +3,8 @@ package com.bernaferrari.calculator.ui.calculator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,7 +40,9 @@ class Haptics(
 fun rememberHaptics(enabled: () -> Boolean, sounds: () -> Boolean = { false }): Haptics {
     val haptic = LocalHapticFeedback.current
     val sound = rememberKeySounds()
-    return remember(haptic, sound) { Haptics(haptic, sound, enabled, sounds) }
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentSounds by rememberUpdatedState(sounds)
+    return remember(haptic, sound) { Haptics(haptic, sound, { currentEnabled() }, { currentSounds() }) }
 }
 
 /** Set when the person asked for less motion: flips, squeezes and roll-ups become simple fades. */

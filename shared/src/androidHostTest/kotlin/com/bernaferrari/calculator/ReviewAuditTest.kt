@@ -10,6 +10,8 @@ import com.bernaferrari.calculator.domain.programmer.*
 import com.bernaferrari.calculator.ui.calculator.CalculatorViewModel
 import com.bernaferrari.calculator.ui.converter.ConverterViewModel
 import com.bernaferrari.calculator.ui.graph.GraphViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
@@ -19,14 +21,14 @@ import kotlin.test.*
 class ReviewAuditTest {
     private val models = ViewModelStore()
     @BeforeTest fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
-    @AfterTest fun cleanup() = runTest { models.clearAndAwait(); UserFunctions.all = emptyList(); Dispatchers.resetMain() }
+    @AfterTest fun cleanup() = runTest { models.clearAndAwait(); Dispatchers.resetMain() }
 
     @Test fun customRpnFunctionPreservesY() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true, functions = listOf(UserFunction("double", "x*2"))) }
         val saved = SavedStateHandle(mapOf("rpn_stack" to arrayOf("3", "7", "9")))
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs, saved, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calc", vm)
         vm.onInsertText("double(")
         assertEquals(listOf("6", "7", "9"), saved.get<Array<String>>("rpn_stack")!!.toList())
@@ -34,10 +36,10 @@ class ReviewAuditTest {
 
     @Test fun customRpnFunctionUsesRadians() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true, angleUnit = AngleUnit.RADIANS, functions = listOf(UserFunction("wave", "sin(x)"))) }
         val saved = SavedStateHandle(mapOf("rpn_stack" to arrayOf("1")))
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs, saved, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calc", vm)
         vm.onInsertText("wave(")
         val actual = saved.get<Array<String>>("rpn_stack")!!.first().toDouble()
@@ -49,7 +51,7 @@ class ReviewAuditTest {
             override fun load() = GraphDocument(functions = listOf("x", "x²", "x³"), active = 2)
             override fun save(document: GraphDocument) {}
         }
-        val vm = GraphViewModel(store)
+        val vm = GraphViewModel(store, ioDispatcher = UnconfinedTestDispatcher(), persistenceScope = CoroutineScope(UnconfinedTestDispatcher()))
         models.put("graph", vm)
         vm.onRemove(0)
         assertEquals("x³", vm.state.value.activeFunction.text)
@@ -76,9 +78,9 @@ class ReviewAuditTest {
 
     @Test fun rpnFormattingHonorsScientificPreference() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
         prefs.update { it.copy(rpn = true, notation = Notation.SCIENTIFIC) }
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs, SavedStateHandle(), UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, SavedStateHandle(), UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calc", vm)
         listOf(Key.D2, Key.EQUALS, Key.D3, Key.PLUS).forEach(vm::onKey)
         val state = vm.state.first { it.rpn }
@@ -86,14 +88,13 @@ class ReviewAuditTest {
     }
 
     @Test fun savedFunctionDoesNotTurnEmptyArgumentIntoZero() {
-        UserFunctions.all = listOf(UserFunction("double", "x*2"))
-        assertNull(CalcEngine.evaluateOrNull("double()"))
+        assertNull(CalcEngine.evaluateOrNull("double()", functions = listOf(UserFunction("double", "x*2"))))
     }
 
     @Test fun usageFlushesWhenViewModelIsCleared() = runTest {
         val store = MemoryStringStore()
-        val prefs = StoredPreferencesRepository(store)
-        val vm = CalculatorViewModel(StoredHistoryRepository(store), prefs)
+        val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, persistenceScope = CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calc", vm)
         vm.onKey(Key.D7)
         models.clear()

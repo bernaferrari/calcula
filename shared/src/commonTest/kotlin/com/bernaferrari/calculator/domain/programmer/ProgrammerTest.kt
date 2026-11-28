@@ -123,3 +123,27 @@ class ProgrammerTest {
     }
 
 }
+
+class ProgrammerResultKeyTest {
+    private fun type(vararg keys: ProgKey, from: ProgState = ProgState()) = keys.fold(from) { s, k -> Programmer.press(s, k) }
+
+    @Test fun notAfterEqualsNegatesThePositiveResult() {
+        // 1 + 1 = 2, then NOT: bitwise not of 2 is −3.
+        val s = type(ProgKey.D1, ProgKey.PLUS, ProgKey.D1, ProgKey.EQUALS, ProgKey.NOT)
+        assertEquals(listOf("NOT", "2"), s.tokens)
+        assertEquals(-3L, Programmer.value(s))
+    }
+
+    @Test fun notAfterEqualsNegatesTheNegativeResult() {
+        // 1 − 2 = −1, then NOT: bitwise not of −1 is 0.
+        val s = type(ProgKey.D1, ProgKey.MINUS, ProgKey.D2, ProgKey.EQUALS, ProgKey.NOT)
+        assertEquals(listOf("NOT", "−u", "1"), s.tokens)
+        assertEquals(0L, Programmer.value(s))
+    }
+
+    @Test fun lparenAfterEqualsStartsAFreshExpression() {
+        val s = type(ProgKey.D1, ProgKey.PLUS, ProgKey.D1, ProgKey.EQUALS, ProgKey.LPAREN, ProgKey.D2, ProgKey.PLUS, ProgKey.D3)
+        assertEquals(listOf("(", "2", "+", "3"), s.tokens)
+        assertEquals(5L, Programmer.value(s))
+    }
+}

@@ -13,6 +13,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import com.bernaferrari.calculator.ui.calculator.Separators
 import kotlinx.browser.localStorage
+import kotlinx.coroutines.await
 
 // Some locales, including Spanish and Italian, only group numbers from five digits.
 private fun localeSeparators(): String = js(
@@ -35,10 +36,22 @@ actual fun systemSeparators(): Separators {
 actual fun formatDate(epochMillis: Long): String = jsFormatDate(epochMillis.toDouble())
 
 actual class KeyValueStore : StringStore {
-    actual override fun get(key: String): String? = localStorage.getItem(key)
+    // Safari Private Mode and QuotaExceededError take localStorage away; an in-memory
+    // fallback keeps the session working even though nothing survives a reload.
+    private val fallback = mutableMapOf<String, String?>()
+
+    actual override fun get(key: String): String? =
+        if (key in fallback) fallback[key]
+        else try { localStorage.getItem(key) } catch (_: Throwable) { null }
 
     actual override fun put(key: String, value: String?) {
-        if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value)
+        try {
+            if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value)
+            fallback.remove(key)
+        } catch (_: Throwable) {
+            // The write failed; memory holds the latest value (including removals).
+            fallback[key] = value
+        }
     }
 }
 
@@ -75,4 +88,21 @@ actual fun rememberTextSharer(): (text: String) -> Unit = remember { { text -> s
 @Composable
 actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit = remember {
     { png, fileName -> download("data:image/png;base64," + Base64.encode(png), fileName) }
+}
+
+actual suspend fun androidx.compose.ui.platform.Clipboard.setPlainText(text: String) =
+    setClipEntry(androidx.compose.ui.platform.ClipEntry.withPlainText(text))
+
+// The browser's async clipboard is the only way to read back: CMP's wasm ClipEntry keeps no text.
+private fun clipboardReadText(): JsAny? =
+    js("(typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.readText) ? navigator.clipboard.readText() : null")
+
+actual suspend fun androidx.compose.ui.platform.Clipboard.getPlainText(): String? {
+    val promise = clipboardReadText() as? kotlin.js.Promise<JsString> ?: return null
+    return try {
+        promise.await<JsString?>()?.toString()
+    } catch (_: Throwable) {
+        // Denied permission or nothing readable.
+        null
+    }
 }

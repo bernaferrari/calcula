@@ -6,6 +6,10 @@ import com.bernaferrari.calculator.data.SavedGraph
 import com.bernaferrari.calculator.domain.input.Key
 import com.bernaferrari.calculator.domain.library.CONSTANTS
 import com.bernaferrari.calculator.domain.math.Curve
+import com.bernaferrari.calculator.data.MemoryStringStore
+import com.bernaferrari.calculator.data.StoredPreferencesRepository
+import com.bernaferrari.calculator.domain.math.UserFunction
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -30,9 +34,14 @@ class GraphViewModelTest {
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
+    private fun graphViewModel(
+        store: GraphStore,
+        preferences: StoredPreferencesRepository? = null,
+    ) = GraphViewModel(store, preferences, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
+
     @Test fun aNewGraphKeepsTheOldOneInRecent() {
         val store = MemoryStore()
-        val vm = GraphViewModel(store)
+        val vm = graphViewModel(store)
         vm.onKey(Key.CLEAR)
         vm.onExample("x²")
         vm.onNewGraph()
@@ -45,7 +54,7 @@ class GraphViewModelTest {
     }
 
     @Test fun restoringSwapsAndTheSameGraphIsKeptOnce() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onKey(Key.CLEAR)
         vm.onExample("x²")
         vm.onParameter('a', 2.0)
@@ -64,7 +73,7 @@ class GraphViewModelTest {
     }
 
     @Test fun pinnedGraphsStayAndOthersRollOff() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onKey(Key.CLEAR)
         vm.onExample("x+0")
         vm.onNewGraph()
@@ -80,7 +89,7 @@ class GraphViewModelTest {
     }
 
     @Test fun parametersGetSlidersAndTheNextLetter() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onKey(Key.CLEAR)
         vm.onExample("ax²+bx+c")
         assertEquals(listOf('a', 'b', 'c'), vm.state.value.used)
@@ -92,7 +101,7 @@ class GraphViewModelTest {
     }
 
     @Test fun examplesFillAnEmptyRowOrAddACurveWithoutReplacingExistingOnes() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onAdd()
         vm.onActivate(0)
         vm.onExample("x²+y²=9")
@@ -110,7 +119,7 @@ class GraphViewModelTest {
     }
 
     @Test fun flickingDownTypesTheNextParameter() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onKey(Key.CLEAR)
         vm.onKey(Key.PARAM_A); vm.onKey(Key.VARIABLE)
         assertEquals("ax", vm.state.value.activeFunction.text)
@@ -118,7 +127,7 @@ class GraphViewModelTest {
     }
 
     @Test fun libraryConstantsUseShortSymbolsAndMultiplyAdjacentFactors() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onInsertConstant(CONSTANTS.first { it.id == "pi" })
         assertEquals("sin(x)×π", vm.state.value.activeFunction.text)
         val plot = (vm.state.value.curves.single() as Curve.Explicit).plot
@@ -131,7 +140,7 @@ class GraphViewModelTest {
     }
 
     @Test fun insertingAConstantKeepsTheScientificLiteralAtTheCursorIntact() {
-        val vm = GraphViewModel(MemoryStore())
+        val vm = graphViewModel(MemoryStore())
         vm.onKey(Key.CLEAR)
         vm.onExample("x×2E−3")
         vm.onCursorMoved(5)
@@ -142,7 +151,7 @@ class GraphViewModelTest {
 
     @Test fun everythingSurvivesARelaunch() {
         val store = MemoryStore()
-        val first = GraphViewModel(store)
+        val first = graphViewModel(store)
         first.onKey(Key.CLEAR)
         first.onExample("a×sin(x)")
         first.onParameter('a', 3.0)
@@ -151,12 +160,47 @@ class GraphViewModelTest {
         first.onExample("x²+y²=9")
         first.onCleared()
 
-        val second = GraphViewModel(store)
+        val second = graphViewModel(store)
         val s = second.state.value
         assertEquals(listOf("a×sin(x)", "x²+y²=9"), s.functions.map { it.text })
         assertEquals(1, s.active)
         assertEquals(Viewport(1.0, 2.0, 8.0), s.viewport)
         assertEquals(3.0, s.parameter('a').value)
         assertTrue(s.curves[1] is Curve.Implicit)
+    }
+
+    @Test fun anOldSnapshotKeepsItsOwnCurvesAfterEditing() {
+        val vm = graphViewModel(MemoryStore())
+        vm.onKey(Key.CLEAR)
+        vm.onExample("ax")
+        vm.onParameter('a', 2.0)
+        val before = vm.state.value
+        val beforePlot = (before.curves.single() as Curve.Explicit).plot
+        assertEquals(6.0, beforePlot.at(3.0))
+
+        vm.onParameter('a', 5.0)
+        val after = vm.state.value
+        val afterPlot = (after.curves.single() as Curve.Explicit).plot
+        assertEquals(15.0, afterPlot.at(3.0))
+        // The snapshot taken before the edit still reads as it did: nothing shared was mutated.
+        assertEquals(6.0, (before.curves.single() as Curve.Explicit).plot.at(3.0))
+        assertEquals(listOf('a'), before.used)
+        assertEquals(before, before.copy())
+    }
+
+    @Test fun updatedUserFunctionsRecompileTheActiveCurve() = kotlinx.coroutines.test.runTest {
+        val prefsStore = MemoryStringStore()
+        val preferences = StoredPreferencesRepository(prefsStore, UnconfinedTestDispatcher())
+        val vm = graphViewModel(MemoryStore(), preferences)
+        vm.onKey(Key.CLEAR)
+        vm.onExample("double(x)")
+        // Unknown at first: nothing to plot.
+        assertEquals(null, vm.state.value.curves.single())
+
+        preferences.update {
+            it.copy(functions = listOf(UserFunction("double", "2×x")))
+        }
+        val plot = (vm.state.value.curves.single() as Curve.Explicit).plot
+        assertEquals(8.0, plot.at(4.0))
     }
 }

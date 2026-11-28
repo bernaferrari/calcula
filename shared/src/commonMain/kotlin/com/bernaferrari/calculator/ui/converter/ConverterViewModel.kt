@@ -91,8 +91,12 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     fun onNegate() = edit { if (it.startsWith("−")) it.drop(1) else "−$it" }
 
+    // Scientific notation is expanded for typing — except huge exponents, whose plain string would be a kilometer of zeros.
     private fun editable(text: String): String =
-        if ('E' in text || 'e' in text) text.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()?.toPlainString()?.replace('-', '−') ?: text else text
+        if ('E' in text || 'e' in text) {
+            val decimal = text.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()
+            if (decimal != null && decimal.scale in -30..30) decimal.toPlainString().replace('-', '−') else text
+        } else text
 
     private fun edit(change: (String) -> String) = set(_state.value.let { it.copy(input = change(editable(it.input))) })
 
