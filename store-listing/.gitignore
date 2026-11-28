@@ -8,3 +8,19 @@ play-staging/
 # Other locales' raw captures regenerate from capture.tour.ts
 /*/raw/
 !/en-US/raw/
+
+# Generated store screenshots (regenerate with `node render.mjs` / `recapture.cjs`).
+# Keep only brand assets, Play listing .txt/.json files, and the 5 README images in git.
+/*/*.jpg
+/*/*.png
+/*/*.webp
+/*/**/*.jpg
+/*/**/*.png
+/*/**/*.webp
+!/brand/
+!/brand/**
+!/en-US/phone/phone-01-every-key.jpg
+!/en-US/readme/tools.jpg
+!/en-US/readme/customize.jpg
+!/en-US/readme/big-screen.jpg
+!/en-US/readme/before-after.jpg
