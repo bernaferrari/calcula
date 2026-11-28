@@ -1,5 +1,6 @@
 package com.bernaferrari.calculator.ui.settings
 
+import kotlinx.coroutines.CoroutineScope
 import com.bernaferrari.calculator.ui.topBarInset
 import com.bernaferrari.calculator.ui.TopBar
 import kotlinx.coroutines.flow.StateFlow
@@ -82,12 +83,13 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val preferences: PreferencesRepository = AppGraph.preferences,
     private val history: CalculatorRepository = AppGraph.history,
+    private val persistenceScope: CoroutineScope = AppGraph.persistenceScope,
 ) : ViewModel() {
     val prefs = preferences.getUserPreferences()
         // Starts from what's saved, not the defaults, so nothing animates from a default color on open.
         .let { it.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), (it as? StateFlow<UserPreferences>)?.value ?: UserPreferences()) }
 
-    private fun save(block: suspend PreferencesRepository.() -> Unit) = viewModelScope.launch { preferences.block() }
+    private fun save(block: suspend PreferencesRepository.() -> Unit) = persistenceScope.launch { preferences.block() }
 
     fun setTheme(mode: ThemeMode) = save { updateThemeMode(mode) }
     fun setPalette(palette: AppPalette) = save { updatePalette(palette) }
@@ -111,7 +113,7 @@ class SettingsViewModel(
     fun resetFlicks() = save { update { it.copy(flicks = emptyMap()) } }
     /** Replaces every key and flick choice at once, from an imported layout. */
     fun setFlicks(ids: Map<String, String>) = save { update { it.copy(flicks = ids) } }
-    fun clearHistory() = viewModelScope.launch { history.clearAllHistory() }
+    fun clearHistory() = persistenceScope.launch { history.clearAllHistory() }
 }
 
 private val DecimalChoices = listOf(AUTO_DECIMALS, 2, 4, 6, 10)

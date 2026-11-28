@@ -95,7 +95,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +160,7 @@ fun LibrarySheet(
 ) {
     var tab by remember { mutableStateOf(initialTab) }
     val take: (String) -> Unit = { haptics.tap(); onInsert(it); onDismiss() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
             Tabs(tab, tabs) { haptics.tap(); tab = it }
             AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab", modifier = Modifier.weight(1f)) { current ->
@@ -283,12 +284,6 @@ private fun FunctionsTab(
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             items(functions, key = { it.name }) { f ->
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            "${f.name}(x) = " + formatter.format(f.body, 0, null).text.text,
-                            style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 20.sp),
-                        )
-                    },
                     trailingContent = {
                         IconButton(onClick = { haptics.tap(); onDelete(f.name) }) {
                             Icon(Icons.Outlined.Delete, contentDescription = stringResource(Res.string.library_delete))
@@ -296,7 +291,12 @@ private fun FunctionsTab(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { onPick(f) },
-                )
+                ) {
+                    Text(
+                        "${f.name}(x) = " + formatter.format(f.body, 0, null).text.text,
+                        style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 20.sp),
+                    )
+                }
             }
         }
     }
@@ -329,10 +329,10 @@ private fun MemoryTab(
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(memories) { i, m ->
+                val label = m.label
                 ListItem(
-                    overlineContent = { Text(m.label ?: "M${i + 1}") },
-                    headlineContent = { Text(formatter.number(m.value), style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp)) },
-                    leadingContent = { Symbol("M${i + 1}".takeIf { m.label == null } ?: m.label!!.take(1).uppercase()) },
+                    overlineContent = { Text(label ?: "M${i + 1}") },
+                    leadingContent = { Symbol(label?.take(1)?.uppercase() ?: "M${i + 1}") },
                     trailingContent = {
                         Row {
                             IconButton(onClick = { renaming = i }) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(Res.string.library_rename)) }
@@ -341,7 +341,7 @@ private fun MemoryTab(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { onRecall(i) },
-                )
+                ) { Text(formatter.number(m.value), style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp)) }
             }
         }
     }

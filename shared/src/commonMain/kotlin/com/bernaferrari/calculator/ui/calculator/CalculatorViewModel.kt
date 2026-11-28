@@ -109,7 +109,7 @@ data class CalculatorUiState(
 internal fun localEpochDay(
     instant: kotlin.time.Instant,
     timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
-): Long = instant.toLocalDateTime(timeZone).date.toEpochDays().toLong()
+): Long = instant.toLocalDateTime(timeZone).date.toEpochDays()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalculatorViewModel(

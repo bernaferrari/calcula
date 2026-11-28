@@ -84,6 +84,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bernaferrari.calculator.APP_VERSION
 import com.bernaferrari.calculator.resources.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bernaferrari.calculator.ui.calculator.Haptics
+import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
+import com.bernaferrari.calculator.ui.settings.SettingsViewModel
 import com.bernaferrari.calculator.ui.calculator.rememberHaptics
 import com.bernaferrari.calculator.ui.containerTransform
 import com.bernaferrari.calculator.ui.fadeBottomEdge
@@ -104,6 +110,9 @@ private const val FEEDBACK_EMAIL = "bernaferrari2@gmail.com"
 @Composable
 fun AboutScreen(onNavigateBack: () -> Unit) {
     val uri = LocalUriHandler.current
+    val settings: SettingsViewModel = viewModel { SettingsViewModel() }
+    val prefs by settings.prefs.collectAsStateWithLifecycle()
+    val haptics = rememberHaptics(enabled = { prefs.hapticFeedback }, sounds = { prefs.soundEnabled })
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val open: (String) -> Unit = { runCatching { uri.openUri(it) } }
 
@@ -117,7 +126,7 @@ fun AboutScreen(onNavigateBack: () -> Unit) {
                     Modifier.widthIn(max = 600.dp).fillMaxWidth().fadeBottomEdge(bottomInset + 12.dp),
                     contentPadding = PaddingValues(top = topBarInset(), bottom = bottomInset + 32.dp),
                 ) {
-                    item(key = "hero") { Hero() }
+                    item(key = "hero") { Hero(haptics) }
                     item(key = "actions") {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -142,7 +151,7 @@ fun AboutScreen(onNavigateBack: () -> Unit) {
                                 content = MaterialTheme.colorScheme.onSecondaryContainer,
                                 badge = MaterialShapes.Clover4Leaf.toShape(),
                                 shape = RoundedCornerShape(topStart = 8.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-                                onClick = { open("mailto:$FEEDBACK_EMAIL?subject=Calculator%2B%2B%20$APP_VERSION") },
+                                onClick = { open("mailto:$FEEDBACK_EMAIL?subject=Calcula%20$APP_VERSION") },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -167,10 +176,10 @@ fun AboutScreen(onNavigateBack: () -> Unit) {
 
 /** The one hero moment: Calcula's mark on a slowly turning cookie. Tap it and it spins up and settles. */
 @Composable
-private fun Hero() {
-    val haptics = rememberHaptics(enabled = { true })
+private fun Hero(haptics: Haptics) {
     val scope = rememberCoroutineScope()
-    val drift by rememberInfiniteTransition(label = "hero").animateFloat(
+    val reduceMotion = LocalReduceMotion.current
+    val drift by if (reduceMotion) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "hero").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(48_000, easing = LinearEasing), RepeatMode.Restart),
@@ -188,6 +197,7 @@ private fun Hero() {
                 .graphicsLayer { scaleX = squash.value; scaleY = squash.value }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                     haptics.confirm()
+                    if (reduceMotion) return@clickable
                     scope.launch {
                         squash.snapTo(0.9f)
                         squash.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))

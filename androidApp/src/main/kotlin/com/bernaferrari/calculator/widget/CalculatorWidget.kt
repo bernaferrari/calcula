@@ -3,6 +3,7 @@ package com.bernaferrari.calculator.widget
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -76,9 +77,10 @@ class CalculatorWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = AppGraph.preferences.getUserPreferences().first()
-        val formatter = DisplayFormatter(prefs.decimalSeparator.separators())
+        val initial = AppGraph.preferences.getUserPreferences().first()
         provideContent {
+            val prefs by produceState(initial) { AppGraph.preferences.getUserPreferences().collect { value = it } }
+            val formatter = DisplayFormatter(prefs.decimalSeparator.separators())
             GlanceTheme { Content(formatter, prefs.angleUnit, prefs.decimalPlaces, prefs.notation, prefs.functions) }
         }
     }

@@ -4,6 +4,8 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+private val lenientJson = Json { ignoreUnknownKeys = true }
+
 class UserPreferencesTest {
     @Test fun programmerBitsAreOptionalAndTheChoiceIsRemembered() {
         assertEquals(false, Json.decodeFromString<UserPreferences>("{}").programmerShowBits)
@@ -22,9 +24,8 @@ class UserPreferencesTest {
     }
 
     @Test fun oldAutomaticCountersCannotHideLabels() {
-        val json = Json { ignoreUnknownKeys = true }
         for (flicks in listOf(0, 9, 10, 50, 1000)) {
-            val prefs = json.decodeFromString<UserPreferences>("""{"flicksUsed":$flicks}""")
+            val prefs = lenientJson.decodeFromString<UserPreferences>("""{"flicksUsed":$flicks}""")
             assertEquals(FlickHints.LABELS, prefs.hints)
         }
     }
@@ -33,7 +34,7 @@ class UserPreferencesTest {
         for (style in FlickHints.entries) {
             assertEquals(style, UserPreferences(flickHints = style).hints)
         }
-        val prefs = Json { ignoreUnknownKeys = true }.decodeFromString<UserPreferences>(
+        val prefs = lenientJson.decodeFromString<UserPreferences>(
             """{"flickHints":"DOTS","flicksUsed":1000}""",
         )
         assertEquals(FlickHints.DOTS, prefs.hints)

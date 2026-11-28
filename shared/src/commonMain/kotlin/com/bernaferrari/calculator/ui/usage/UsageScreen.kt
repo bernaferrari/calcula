@@ -1,5 +1,8 @@
 package com.bernaferrari.calculator.ui.usage
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.text.style.TextOverflow
 import com.bernaferrari.calculator.ui.topBarInset
 import com.bernaferrari.calculator.ui.TopBar
 import androidx.compose.foundation.background
@@ -63,6 +66,7 @@ import com.bernaferrari.calculator.platform.rememberImageSharer
 import com.bernaferrari.calculator.resources.*
 import com.bernaferrari.calculator.ui.calculator.DisplayFormatter
 import com.bernaferrari.calculator.ui.calculator.FlickCatalog
+import com.bernaferrari.calculator.ui.calculator.Spec
 import com.bernaferrari.calculator.ui.calculator.keypadRows
 import com.bernaferrari.calculator.ui.calculator.rememberHaptics
 import com.bernaferrari.calculator.ui.calculator.separators
@@ -126,7 +130,13 @@ fun UsageScreen(onNavigateBack: () -> Unit) {
                 Button(
                     onClick = {
                         haptics.confirm()
-                        scope.launch { share(card.toImageBitmap().encodePng(), "my-calcula.png") }
+                        scope.launch {
+                            val bytes = runCatching {
+                                val bitmap = card.toImageBitmap()
+                                withContext(Dispatchers.Default) { bitmap.encodePng() }
+                            }.getOrNull()
+                            if (bytes != null && bytes.isNotEmpty()) share(bytes, "my-calcula.png")
+                        }
                     },
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -140,6 +150,9 @@ fun UsageScreen(onNavigateBack: () -> Unit) {
 }
 
 /** The card itself: the app's mark and name, the big count, a keypad heatmap and three small facts. */
+private val DigitKeys = setOf(Key.D0, Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9).map { it.name }.toSet()
+private val BasicKeys = setOf(Key.PLUS, Key.MINUS, Key.TIMES, Key.DIVIDE, Key.EQUALS, Key.CLEAR, Key.DELETE, Key.DOT, Key.PARENS, Key.LPAREN, Key.RPAREN, Key.DOUBLE_ZERO, Key.TRIPLE_ZERO, Key.NEGATE, Key.PERCENT).map { it.name }.toSet()
+
 @Composable
 private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char) {
     val colors = MaterialTheme.colorScheme
@@ -151,11 +164,11 @@ private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char) 
             rows.flatten().forEach { spec -> put(spec.key.name, spec.label) }
         }
     }
-    val max = (usage.keys.values.maxOrNull() ?: 0).coerceAtLeast(1)
-    val digits = setOf(Key.D0, Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9).map { it.name }.toSet()
-    val basics = setOf(Key.PLUS, Key.MINUS, Key.TIMES, Key.DIVIDE, Key.EQUALS, Key.CLEAR, Key.DELETE, Key.DOT, Key.PARENS, Key.LPAREN, Key.RPAREN, Key.DOUBLE_ZERO, Key.TRIPLE_ZERO, Key.NEGATE, Key.PERCENT).map { it.name }.toSet()
+    // A cell counts the key and both of its flick functions, so the busiest cell sets the scale.
+    val cellPresses = { spec: Spec -> (usage.keys[spec.key.name] ?: 0) + listOfNotNull(spec.up, spec.down).sumOf { usage.keys[it.key.name] ?: 0 } }
+    val max = (rows.flatten().maxOfOrNull { spec -> cellPresses(spec) } ?: 0).coerceAtLeast(1)
     val topKey = usage.keys.filterKeys { it in labels }.maxByOrNull { it.value }
-    val favourite = usage.keys.filterKeys { it !in digits && it !in basics && it in labels }.maxByOrNull { it.value }
+    val favourite = usage.keys.filterKeys { it !in DigitKeys && it !in BasicKeys && it in labels }.maxByOrNull { it.value }
     val number = { n: Int -> formatter.number(n.toString()) }
 
     Column(
@@ -189,7 +202,7 @@ private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char) 
             rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEach { spec ->
-                        val presses = (usage.keys[spec.key.name] ?: 0) + listOfNotNull(spec.up, spec.down).sumOf { usage.keys[it.key.name] ?: 0 }
+                        val presses = cellPresses(spec)
                         // Proportional: your busiest keys stand out from the ones you rarely touch.
                         val heat = (presses.toFloat() / max).coerceIn(0f, 1f)
                         val fill = lerp(colors.surfaceContainerHighest, colors.primary, heat)
@@ -229,8 +242,8 @@ private fun androidx.compose.foundation.layout.RowScope.Fact(value: String, labe
             .border(1.5.dp, colors.outlineVariant, RoundedCornerShape(18.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(value, style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp, fontWeight = FontWeight.Medium), color = colors.onSurface, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+        Text(value, style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp, fontWeight = FontWeight.Medium), color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

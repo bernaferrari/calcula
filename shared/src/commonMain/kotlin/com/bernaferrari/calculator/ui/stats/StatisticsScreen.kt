@@ -2,6 +2,8 @@
 
 package com.bernaferrari.calculator.ui.stats
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.foundation.layout.Spacer
 import com.bernaferrari.calculator.ui.topBarInset
 import com.bernaferrari.calculator.ui.TopBar
@@ -86,12 +88,18 @@ import org.jetbrains.compose.resources.stringResource
 data class StatsState(val values: List<String> = emptyList(), val entry: String = "")
 
 /** The list lives in settings, so it's still there next time. */
-class StatisticsViewModel(private val preferences: PreferencesRepository = AppGraph.preferences) : ViewModel() {
+class StatisticsViewModel(
+    private val preferences: PreferencesRepository = AppGraph.preferences,
+    private val persistenceScope: CoroutineScope = AppGraph.persistenceScope,
+) : ViewModel() {
     private val _state = MutableStateFlow(StatsState())
     val state: StateFlow<StatsState> = _state
 
     init {
-        viewModelScope.launch { _state.value = StatsState(values = preferences.getUserPreferences().first().statsData) }
+        viewModelScope.launch {
+            val loaded = preferences.getUserPreferences().first().statsData
+            _state.update { if (it.values.isEmpty() && it.entry.isEmpty()) StatsState(values = loaded) else it }
+        }
     }
 
     fun onDigit(d: Char) = edit { if (it.length >= 20) it else if (it == "0") d.toString() else it + d }
@@ -104,7 +112,7 @@ class StatisticsViewModel(private val preferences: PreferencesRepository = AppGr
         } else {
             val previous = current.values.lastOrNull() ?: return
             save(current.values.dropLast(1))
-            val editable = previous.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()?.toPlainString()?.replace('-', '−') ?: previous
+            val editable = previous.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()?.takeIf { kotlin.math.abs(it.scale()) <= 20 }?.toPlainString()?.replace('-', '−') ?: previous
             _state.value = _state.value.copy(entry = editable)
         }
     }
@@ -124,7 +132,7 @@ class StatisticsViewModel(private val preferences: PreferencesRepository = AppGr
 
     private fun save(values: List<String>) {
         _state.value = _state.value.copy(values = values)
-        viewModelScope.launch { preferences.update { it.copy(statsData = values) } }
+        persistenceScope.launch { preferences.update { it.copy(statsData = values) } }
     }
 }
 

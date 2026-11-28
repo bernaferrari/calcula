@@ -79,7 +79,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import org.jetbrains.compose.resources.stringResource
@@ -303,10 +303,10 @@ fun ToolActions(
         customItem(
             appbarContent = {
                 IconButton(onClick = onOpenGraph, modifier = Modifier.containerTransform("graph")) {
-                    Icon(Icons.Outlined.ShowChart, contentDescription = graph, tint = tint)
+                    Icon(Icons.AutoMirrored.Outlined.ShowChart, contentDescription = graph, tint = tint)
                 }
             },
-            menuContent = { state -> MenuEntry(graph, Icons.Outlined.ShowChart) { state.dismiss(); onOpenGraph() } },
+            menuContent = { state -> MenuEntry(graph, Icons.AutoMirrored.Outlined.ShowChart) { state.dismiss(); onOpenGraph() } },
         )
         customItem(
             appbarContent = {
