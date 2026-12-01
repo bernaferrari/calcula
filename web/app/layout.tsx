@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Bernardo Ferrari" }],
   openGraph: {
     type: "website",
-    url: "https://bernaferrari.github.io/android-calculatorpp/",
+    url: "https://bernaferrari.github.io/calcula/",
     title: "Calcula: Flick a key. Get a function.",
     description,
   },

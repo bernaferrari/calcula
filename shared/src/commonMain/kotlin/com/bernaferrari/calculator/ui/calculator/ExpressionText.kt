@@ -74,8 +74,10 @@ internal fun ExpressionText(
     val measurer = rememberTextMeasurer()
     val cursorColor = MaterialTheme.colorScheme.primary
     val blink = remember { Animatable(1f) }
-    LaunchedEffect(text, cursor) {
+    val reduceMotion = LocalReduceMotion.current
+    LaunchedEffect(text, cursor, reduceMotion) {
         blink.snapTo(1f)
+        if (reduceMotion) return@LaunchedEffect
         while (true) {
             delay(550)
             blink.animateTo(0f, tween(150))
@@ -105,8 +107,11 @@ internal fun ExpressionText(
             val l = layout ?: return@LaunchedEffect
             val c = coordinates ?: return@LaunchedEffect
             if (selection == null) return@LaunchedEffect
-            val bounds = if (selection.collapsed) l.getCursorRect(selection.start.coerceAtMost(l.layoutInput.text.length))
-            else l.getPathForRange(selection.min, selection.max).getBounds()
+            val len = l.layoutInput.text.length
+            val min = selection.min.coerceIn(0, len)
+            val max = selection.max.coerceIn(min, len)
+            val bounds = if (min == max) l.getCursorRect(min)
+            else l.getPathForRange(min, max).getBounds()
             onAnchor(bounds.translate(c.positionInRoot()))
         }
         Text(
@@ -136,8 +141,11 @@ internal fun ExpressionText(
                 }
                 .drawWithContent {
                     val l = layout
-                    if (l != null && selection != null && !selection.collapsed) {
-                        drawPath(l.getPathForRange(selection.min, selection.max), selectionColor)
+                    if (l != null && selection != null) {
+                        val len = l.layoutInput.text.length
+                        val min = selection.min.coerceIn(0, len)
+                        val max = selection.max.coerceIn(min, len)
+                        if (min != max) drawPath(l.getPathForRange(min, max), selectionColor)
                     }
                     drawContent()
                     if (l == null || selection != null) return@drawWithContent
@@ -159,7 +167,7 @@ internal fun TextLayoutResult.wordAt(position: Offset): TextRange {
     val text = layoutInput.text.text
     if (text.isEmpty()) return TextRange(0)
     val at = getOffsetForPosition(position).coerceIn(0, text.length - 1)
-    fun numeric(c: Char) = c.isDigit() || c == '.' || c == ',' || c == '\u00A0' || c == '\u202F' || c == ' '
+    fun numeric(c: Char) = c.isDigit() || c == '.' || c == ',' || c == '\u00A0' || c == '\u202F' || c == '\u2009' || c == '\u200B' || c == ' '
     fun named(c: Char) = c.isLetter() || c == '⁻' || c == '¹'
     val kind: ((Char) -> Boolean)? = when {
         numeric(text[at]) -> ::numeric
@@ -175,9 +183,17 @@ internal fun TextLayoutResult.wordAt(position: Offset): TextRange {
 }
 
 /** Clipboard text as the calculator writes it: its own symbols, no grouping, `.` for decimals. */
+// Pasted scientific notation uses lowercase e in spreadsheets and many programming languages.
+private val lowercaseExponent = Regex("""e[+−–-]?[0-9]""")
+
 internal fun pastable(text: String, decimal: Char): String {
-    var s = text.trim().filterNot { it.isWhitespace() || it == '\u00A0' || it == '\u202F' }
+    var s = text.trim().filterNot { it.isWhitespace() || it == '\u00A0' || it == '\u202F' || it == '\u200B' }
     s = if (decimal == ',' && ',' in s) s.replace(".", "").replace(',', '.') else s.replace(",", "")
+    s = lowercaseExponent.replace(s) { match ->
+        val before = match.range.first - 1
+        val mantissaEnd = if (s.getOrNull(before) == '.') before - 1 else before
+        if (s.getOrNull(mantissaEnd)?.let { it in '0'..'9' } == true) "E" + match.value.drop(1) else match.value
+    }
     return s.map {
         when (it) {
             '*' -> '×'

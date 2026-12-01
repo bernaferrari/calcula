@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import com.bernaferrari.calculator.domain.math.RoundingMode
 
 import com.bernaferrari.calculator.domain.math.CalcEngine
+import com.bernaferrari.calculator.domain.math.toDecimalOrNull
 import com.bernaferrari.calculator.domain.math.CalcError
 import com.bernaferrari.calculator.domain.math.CalcException
 import com.bernaferrari.calculator.domain.math.NumberFormatter
@@ -72,7 +73,12 @@ data class CalcState(
 )
 
 @Serializable
-data class NumericDisplay(val text: String, val approximate: Boolean, val significantDigits: Int? = null)
+data class NumericDisplay(
+    val text: String,
+    val approximate: Boolean,
+    val significantDigits: Int? = null,
+    internal val unrounded: String? = null,
+)
 
 data class ResultDisplay(val decimal: NumericDisplay, val exactForm: String?, val canRefine: Boolean)
 
@@ -164,17 +170,56 @@ object Calculator {
     private val NEVER_INERT = setOf(Key.EQUALS, Key.CLEAR, Key.INVERSE)
 
     /** Puts a number (a previous result) at the cursor, replacing a just-shown result. */
-    fun insertNumber(state: CalcState, number: String): CalcState {
+    fun insertNumber(state: CalcState, number: String): CalcState = insertNumber(state, number, null)
+
+    internal fun insertNumber(state: CalcState, number: String, operand: String?): CalcState {
         val editor = if (state.resultShown) Editor() else state.selection?.let {
             ExpressionEditor.replaceRange(state.editor, it.start, it.end, "")
         } ?: state.editor
-        return state.copy(editor = ExpressionEditor.insertNumber(editor, number), resultShown = false, error = null, selection = null)
+        val result = Editor(number).restoreAnswer(operand).answer
+        val inserted = if (result == null) ExpressionEditor.insertNumber(editor, number)
+            else insertBoundNumber(state, editor, number, result) ?: return state
+        return state.copy(editor = inserted, resultShown = false, error = null, selection = null)
+    }
+
+    internal fun insertHistoryResult(state: CalcState, entry: CalculationHistory): CalcState {
+        val result = Editor(entry.result).restoreAnswer(entry.resultOperand).answer
+        val editor = if (state.resultShown) Editor() else state.selection?.let {
+            ExpressionEditor.replaceRange(state.editor, it.start, it.end, "")
+        } ?: state.editor
+        if (result == null) {
+            val exact = entry.exactResult?.replace('⁄', '÷') ?: return insertNumber(state, entry.result)
+            val inserted = ExpressionEditor.insertFactor(editor, "($exact)", state.functions)
+            return state.copy(editor = inserted, selection = null, error = null, resultShown = false)
+        }
+        val inserted = insertBoundNumber(state, editor, entry.result, result) ?: return state
+        return state.copy(editor = inserted, selection = null, error = null, resultShown = false)
+    }
+
+    private fun insertBoundNumber(state: CalcState, editor: Editor, text: String, operand: AnswerOperand): Editor? {
+        val factor = if (text.startsWith("−") || text.startsWith("-")) "($text)" else text
+        val inserted = ExpressionEditor.insertFactor(editor, factor, state.functions)
+        val bindings = inserted.operands
+        if (bindings.size >= 256) return null
+        val offset = inserted.cursor - factor.length + factor.indexOf(text)
+        return inserted.copy(operands = (bindings + operand.shift(offset)).sortedBy { it.start })
     }
 
     /** Puts text (a constant's value, a function's `name(`) at the cursor, replacing a just-shown result. */
     fun insertText(state: CalcState, text: String): CalcState {
         val number = isPlainNumber(text)
         if (number) return insertNumber(state, text)
+        // A function opening over a selection wraps it, like the keypad keys do: `2+3` → `sin(2+3)`.
+        val selection = state.selection
+        if (selection != null && text.endsWith("(")) {
+            val start = selection.start.coerceIn(0, state.editor.text.length)
+            val end = selection.end.coerceIn(start, state.editor.text.length)
+            val inner = state.editor.text.substring(start, end)
+            if (inner.isNotEmpty()) {
+                val wrapped = ExpressionEditor.replaceRange(state.editor, start, end, "$text$inner)")
+                return state.copy(editor = wrapped, resultShown = false, error = null, selection = null)
+            }
+        }
         val editor = if (state.resultShown) Editor() else state.editor
         return state.copy(editor = ExpressionEditor.insertRaw(state.selection?.let { ExpressionEditor.replaceRange(editor, it.start, it.end, "") } ?: editor, text), resultShown = false, error = null, selection = null)
     }
@@ -190,9 +235,11 @@ object Calculator {
         functions: List<UserFunction> = emptyList(),
     ): String? = previewDisplay(editor, angleUnit, decimalPlaces, notation, checkCancelled, functions)?.text
 
+    internal const val PREVIEW_BUDGET_MILLIS = 220L
+
     fun previewDisplay(
         editor: Editor, angleUnit: AngleUnit, decimalPlaces: Int, notation: Notation, checkCancelled: () -> Unit = {},
-        functions: List<UserFunction> = emptyList(),
+        functions: List<UserFunction> = emptyList(), timeBudgetMillis: Long = PREVIEW_BUDGET_MILLIS,
     ): NumericDisplay? {
         val text = editor.text
         if (isPlainNumber(text)) return null
@@ -204,14 +251,14 @@ object Calculator {
         if (candidate.isEmpty() || isPlainNumber(candidate)) return null
         val value = try {
             editor.evaluate(candidate, angleUnit, checkCancelled,
-                displaySettled = { settles(it, decimalPlaces, notation) }, timeBudgetMillis = 220, functions = functions)
+                displaySettled = { settles(it, decimalPlaces, notation) }, timeBudgetMillis = timeBudgetMillis, functions = functions)
         } catch (e: CalcException) {
             return null
         } catch (e: ArithmeticException) {
             return null
         }
         val formatted = formatAnswer(value, editor.answer?.value, decimalPlaces, notation)
-        return NumericDisplay(formatted, !representsExactly(value, formatted))
+        return NumericDisplay(formatted, !representsExactly(value, formatted), unrounded = NumberFormatter.exact(value.displayValue))
     }
 
     fun resultDisplay(editor: Editor): ResultDisplay? {
@@ -314,11 +361,11 @@ object Calculator {
             val result = formatAnswer(answer, state.editor.answer?.value, state.decimalPlaces, state.notation)
             // Explicit rounding can change the value, so its original fraction would contradict the display.
             val fraction = when {
-                state.decimalPlaces >= 0 && CalcEngine.evaluate(result, functions = state.functions) != value -> null
+                state.decimalPlaces >= 0 && result.replace('−', '-').toDecimalOrNull() != value -> null
                 answer.symbolic != null -> answer.symbolic.fraction?.let(Fractions::worthShowing)
                 else -> Fractions.worthShowing(value)
             }?.let(Fractions::format)
-            val editor = Editor(result, answer = AnswerOperand(0, result.length, answer))
+            val editor = Editor.result(result, answer)
             state.copy(editor = editor, resultShown = true, error = null, repeatTail = repeatTail(closed), fraction = fraction) to
                 Outcome.Evaluated(closed, result, state.editor.saveAnswer(), approximate = !representsExactly(answer, result))
         } catch (e: CalcException) {
@@ -339,9 +386,9 @@ object Calculator {
 
     /** `2×(1+2)+3` → `+3`: a final top-level operator and plain number, if there is one. */
     private fun repeatTail(expression: String): String? {
-        val match = Regex("([+−×÷^])(\\d+(?:\\.\\d+)?(?:E[−+]?\\d+)?)$").find(expression) ?: return null
+        val match = Regex("([+−×÷^])(−?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:E[+−-]?\\d+)?)$").find(expression) ?: return null
         val before = expression.substring(0, match.range.first)
-        if (before.isEmpty() || ExpressionEditor.openParentheses(before) != 0) return null
+        if (before.isEmpty() || before.last() in "+−×÷^√∛" || ExpressionEditor.openParentheses(before) != 0) return null
         return match.value
     }
 

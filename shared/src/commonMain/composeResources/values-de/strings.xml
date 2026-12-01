@@ -33,6 +33,7 @@
     <string name="settings_clear_history">Verlauf löschen</string>
     <string name="show_history">Verlauf anzeigen</string>
     <string name="show_keypad">Tastenfeld anzeigen</string>
+    <string name="hide_keypad">Tastenfeld ausblenden</string>
     <string name="function_layer_description">Funktionen. Einmal tippen für eine, erneut tippen oder halten zum Fixieren</string>
     <string name="history_empty">Noch keine Rechnungen</string>
     <string name="history_clear">Löschen</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">Umbenennen</string>
     <string name="settings_customize_keys">Tasten anpassen</string>
     <string name="settings_customize_keys_summary">Wähle, was jede Taste und jede Wischgeste tut</string>
-    <string name="customize_hint">Tippe auf eine Taste, um festzulegen, was sie tut, oder auf eine Beschriftung darüber oder darunter für ihre Wischgesten.</string>
+    <string name="customize_hint">Tippe auf eine Taste, um ihre Tipp- und Wischaktionen zu ändern.</string>
     <string name="customize_reset">Zurücksetzen</string>
     <string name="customize_none">Nichts</string>
     <string name="customize_default">Standard: %1$s</string>
@@ -272,9 +273,16 @@
     <string name="programmer_hide_bits">Bits ausblenden</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Tastengesten</string>
-    <string name="gesture_help_hint">Taste gedrückt halten, um ihre Funktionen zu sehen.</string>
     <string name="gesture_help_body">Nach oben wischen für die obere Funktion, nach unten für die untere. Taste gedrückt halten, um beide zu sehen.\n\nAuf der Löschtaste nach oben wischen, um eine Bearbeitung rückgängig zu machen, nach unten zum Wiederholen. Dies gilt im Ausdrucksmodus.\n\nAuf die Ergebnisvorschau tippen, um sie zu übernehmen. Den Ausdruck doppelt antippen, um Text auszuwählen und eine Funktion oder Klammern anzuwenden.\n\nBeschriftungen in den Einstellungen zeigen beide Richtungen. Diese Hilfe kann dort jederzeit geöffnet werden.</string>
     <string name="gesture_help_done">Verstanden</string>
     <string name="accessibility_back">Zurück</string>
     <string name="accessibility_more_options">Weitere Optionen</string>
+    <string name="programmer_edit_bits">Bits bearbeiten</string>
+    <string name="stats_removed">Werte entfernt</string>
+    <string name="gesture_try_square_root">2 nach unten wischen für √</string>
+    <string name="gesture_dismiss_tip">Wischhinweis schließen</string>
+    <string name="settings_pinned_tool">Angeheftetes Werkzeug</string>
+    <string name="settings_default_tools">Standardwerkzeuge</string>
+    <string name="graph_adjust_parameters">Parameter anpassen</string>
+    <string name="gesture_keyboard_shortcuts">Mit einer Hardwaretastatur: Taste fokussieren und Umschalt + ↑ oder Umschalt + ↓ für die alternative Funktion drücken.</string>
 </resources>

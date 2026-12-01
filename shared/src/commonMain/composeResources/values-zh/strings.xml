@@ -33,6 +33,7 @@
     <string name="settings_clear_history">清除历史记录</string>
     <string name="show_history">显示历史记录</string>
     <string name="show_keypad">显示键盘</string>
+    <string name="hide_keypad">隐藏键盘</string>
     <string name="function_layer_description">函数。点按使用一次，再次点按或长按以保持</string>
     <string name="history_empty">还没有计算</string>
     <string name="history_clear">清除</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">重命名</string>
     <string name="settings_customize_keys">自定义按键</string>
     <string name="settings_customize_keys_summary">选择每个按键和滑动的功能</string>
-    <string name="customize_hint">点按按键选择它的功能，或点按上下的标签选择滑动功能。</string>
+    <string name="customize_hint">轻点按键，更改轻点和滑动操作。</string>
     <string name="customize_reset">重置</string>
     <string name="customize_none">无</string>
     <string name="customize_default">默认：%1$s</string>
@@ -269,9 +270,16 @@
     <string name="programmer_hide_bits">隐藏位</string>
     <string name="programmer_bit_description">第 %1$d 位：%2$d</string>
     <string name="gesture_help_title">按键手势</string>
-    <string name="gesture_help_hint">长按按键可查看其功能。</string>
     <string name="gesture_help_body">向上滑动使用上方功能，向下滑动使用下方功能。长按可先查看两种功能。\n\n在表达式输入模式下，在删除键上向上滑动可撤销编辑，向下滑动可重做。\n\n点按结果预览以确认。双击表达式选择文本，然后应用函数或括号。\n\n在设置中选择标签，即可显示两个方向的功能。您随时可以从设置重新打开本指南。</string>
     <string name="gesture_help_done">知道了</string>
     <string name="accessibility_back">返回</string>
     <string name="accessibility_more_options">更多选项</string>
+    <string name="programmer_edit_bits">编辑位</string>
+    <string name="stats_removed">已移除数值</string>
+    <string name="gesture_try_square_root">向下轻扫 2 键输入 √</string>
+    <string name="gesture_dismiss_tip">关闭轻扫提示</string>
+    <string name="settings_pinned_tool">固定的工具</string>
+    <string name="settings_default_tools">默认工具</string>
+    <string name="graph_adjust_parameters">调整参数</string>
+    <string name="gesture_keyboard_shortcuts">使用实体键盘时，将焦点移到按键，然后按 Shift + ↑ 或 Shift + ↓ 使用备用功能。</string>
 </resources>

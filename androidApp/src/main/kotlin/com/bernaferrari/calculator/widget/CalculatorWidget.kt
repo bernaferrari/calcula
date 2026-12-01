@@ -194,6 +194,7 @@ class KeyAction : ActionCallback {
         withContext(Dispatchers.Default) {
             val coroutine = currentCoroutineContext()
             updateAppWidgetState(context, glanceId) { state ->
+                evaluated = null
                 val current = CalcState(
                     editor = Editor(state[TEXT].orEmpty()).restoreAnswer(state[ANSWER]),
                     resultShown = state[RESULT] ?: false,
@@ -211,7 +212,8 @@ class KeyAction : ActionCallback {
                 state[ERROR] = next.error != null
                 evaluated = (outcome as? Outcome.Evaluated)?.let {
                     CalculationHistory(expression = it.expression, result = it.result, answerOperand = it.answerOperand,
-                        approximate = it.approximate, resultOperand = next.editor.saveAnswer())
+                        approximate = it.approximate, resultOperand = next.editor.saveAnswer(),
+                        exactResult = Calculator.resultDisplay(next.editor)?.exactForm)
                 }
             }
         }

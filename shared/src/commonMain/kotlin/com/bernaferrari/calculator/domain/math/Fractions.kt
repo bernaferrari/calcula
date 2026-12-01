@@ -13,11 +13,15 @@ object Fractions {
     /** The fraction with the smallest denominator, at most [maxDenominator], equal to [x]. */
     fun of(x: Decimal, maxDenominator: Int = 1000): Fraction? {
         val negative = x.signum() < 0
-        val a = x.abs()
-        // x = n / d exactly, as written.
+        val a = x.abs().stripTrailingZeros()
+        // x = n / d exactly, as written — but never at the cost of a ten-thousand-digit integer.
         var n: BigInteger
         var d: BigInteger
-        if (a.scale() <= 0) return Fraction(x.toBigInteger(), BigInteger.ONE)
+        if (a.scale() <= 0) {
+            if (a.scale() < -120) return null
+            return Fraction(x.toBigInteger(), BigInteger.ONE)
+        }
+        if (a.scale() > 120) return null
         n = a.unscaled
         d = BigInteger.TEN.pow(a.scale())
         val n0 = n

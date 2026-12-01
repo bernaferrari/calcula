@@ -1,6 +1,5 @@
 package com.bernaferrari.calculator
 
-import com.bernaferrari.calculator.domain.input.AnswerOperand
 import com.bernaferrari.calculator.domain.input.Calculator
 import com.bernaferrari.calculator.domain.input.Editor
 import com.bernaferrari.calculator.domain.input.ExpressionEditor
@@ -33,7 +32,7 @@ fun calculateForShortcut(input: String): ShortcutAnswer? = runBlocking {
     }
     val result = Calculator.formatResult(answer.displayValue, prefs.decimalPlaces, prefs.notation)
     // The answer is bound to the result like after `=`, so its exact form and precision survive in history.
-    val editor = Editor(result, answer = AnswerOperand(0, result.length, answer))
+    val editor = Editor.result(result, answer)
     val display = Calculator.resultDisplay(editor)
     val approximate = display?.decimal?.approximate == true
     AppGraph.history.insertCalculation(

@@ -7,10 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.foundation.layout.Spacer
 import com.bernaferrari.calculator.ui.topBarInset
 import com.bernaferrari.calculator.ui.TopBar
-import androidx.compose.ui.unit.Dp
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +37,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import com.bernaferrari.calculator.ui.calculator.FitText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -80,10 +79,24 @@ import com.bernaferrari.calculator.ui.settings.SettingsViewModel
 import com.bernaferrari.calculator.ui.theme.GoogleSansFlex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+
+internal data class RemovedValues(val index: Int, val values: List<String>) {
+    fun restore(rows: List<String>): List<String> {
+        val at = index.coerceIn(0, rows.size)
+        return rows.take(at) + values + rows.drop(at)
+    }
+}
+
+internal class StatsUndo(val entry: String) {
+    var removed = RemovedValues(0, emptyList())
+}
 
 data class StatsState(val values: List<String> = emptyList(), val entry: String = "")
 
@@ -95,14 +108,33 @@ class StatisticsViewModel(
     private val _state = MutableStateFlow(StatsState())
     val state: StateFlow<StatsState> = _state
 
+    private val _undo = MutableStateFlow<StatsUndo?>(null)
+    internal val undo: StateFlow<StatsUndo?> = _undo
+
+    // Optimistic list edits are rebased onto what is actually stored, in the order they were
+    // accepted; the ticket guards against a slow write clobbering newer visible state.
+    private var revision = 0L
+    private var committedRevision = 0L
+
     init {
         viewModelScope.launch {
-            val loaded = preferences.getUserPreferences().first().statsData
-            _state.update { if (it.values.isEmpty() && it.entry.isEmpty()) StatsState(values = loaded) else it }
+            // Following the stored list, not just its first page: commits that land after this
+            // screen opened — its own, or another screen's — are picked up whenever no optimistic
+            // edit is still in flight.
+            preferences.getUserPreferences().map { it.statsData }.distinctUntilChanged().collect { values ->
+                if (committedRevision == revision) _state.update { it.copy(values = values) }
+            }
         }
     }
 
-    fun onDigit(d: Char) = edit { if (it.length >= 20) it else if (it == "0") d.toString() else it + d }
+    fun onDigit(d: Char) = edit {
+        when {
+            it.length >= 20 -> it
+            it == "0" -> d.toString()
+            it == "−0" -> "−$d"
+            else -> it + d
+        }
+    }
     fun onDot() = edit { if ('.' in it) it else if (it.isEmpty() || it == "−") "${it}0." else "$it." }
     fun onNegate() = edit { if (it.startsWith("−")) it.drop(1) else "−$it" }
     fun onDelete() {
@@ -111,28 +143,85 @@ class StatisticsViewModel(
             edit { it.dropLast(1) }
         } else {
             val previous = current.values.lastOrNull() ?: return
-            save(current.values.dropLast(1))
+            remove(current.values.lastIndex, offerUndo = false)
             val editable = previous.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()?.takeIf { kotlin.math.abs(it.scale()) <= 20 }?.toPlainString()?.replace('-', '−') ?: previous
-            _state.value = _state.value.copy(entry = editable)
+            _state.update { it.copy(entry = editable) }
         }
     }
 
     fun onAdd(): Boolean {
         val entry = _state.value.entry
         val value = entry.replace('−', '-').removeSuffix(".").toDecimalOrNull() ?: return false
-        save(_state.value.values + NumberFormatter.format(value, 20))
-        _state.value = _state.value.copy(entry = "")
+        val formatted = NumberFormatter.format(value, 20)
+        changeValues { it + formatted }
+        _state.update { it.copy(entry = "") }
         return true
     }
 
-    fun onRemove(index: Int) = save(_state.value.values.filterIndexed { i, _ -> i != index })
-    fun onClear() { save(emptyList()); _state.value = StatsState() }
+    fun onRemove(index: Int) = remove(index, offerUndo = true)
+
+    private fun remove(index: Int, offerUndo: Boolean) {
+        val visible = _state.value.values
+        val value = visible.getOrNull(index) ?: return
+        // Rows can be rebased onto a stored prefix that is not visible yet: count from the end,
+        // where the optimistic suffix and the visible list agree.
+        val fromEnd = visible.lastIndex - index
+        val action = if (offerUndo) StatsUndo("") else null
+        changeValues { rows ->
+            val at = rows.lastIndex - fromEnd
+            if (rows.getOrNull(at) == value) {
+                action?.removed = RemovedValues(at, listOf(value))
+                rows.filterIndexed { i, _ -> i != at }
+            } else rows
+        }
+        if (action != null) _undo.value = action
+    }
+
+    fun onClear() {
+        val action = StatsUndo(_state.value.entry)
+        changeValues { rows ->
+            action.removed = RemovedValues(0, rows)
+            emptyList()
+        }
+        _state.update { it.copy(entry = "") }
+        _undo.value = action
+    }
+
+    internal fun undoRemoval(action: StatsUndo) {
+        if (_undo.value !== action) return
+        _undo.value = null
+        // The FIFO write sees the removed rows captured by the corresponding durable deletion.
+        changeValues { rows -> action.removed.restore(rows) }
+        if (action.entry.isNotEmpty()) _state.update { it.copy(entry = it.entry.ifEmpty { action.entry }) }
+    }
+
+    internal fun dismissUndo(action: StatsUndo) {
+        if (_undo.value === action) _undo.value = null
+    }
 
     private fun edit(change: (String) -> String) { _state.value = _state.value.copy(entry = change(_state.value.entry)) }
 
-    private fun save(values: List<String>) {
-        _state.value = _state.value.copy(values = values)
-        persistenceScope.launch { preferences.update { it.copy(statsData = values) } }
+    /**
+     * Applies [change] optimistically, then durably: the write is rebased onto whatever is stored
+     * when it lands, so an edit made before the initial load — or while another write is still
+     * running — is never lost and never erases rows it never saw. Entering the update undispatched
+     * on the main thread keeps the repository's FIFO writes in the order the edits were accepted.
+     */
+    private fun changeValues(change: (List<String>) -> List<String>) {
+        val ticket = ++revision
+        _state.update { it.copy(values = change(it.values)) }
+        persistenceScope.launch(Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED) {
+            var committed: List<String>? = null
+            preferences.update { prefs ->
+                val next = change(prefs.statsData)
+                committed = next
+                prefs.copy(statsData = next)
+            }
+            if (ticket == revision) {
+                committedRevision = ticket
+                committed?.let { values -> _state.update { it.copy(values = values) } }
+            }
+        }
     }
 }
 
@@ -153,6 +242,16 @@ fun StatisticsScreen(
     val formatter = remember(prefs.decimalSeparator) { DisplayFormatter(prefs.decimalSeparator.separators()) }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val values = remember(state.values) { state.values.mapNotNull { it.replace('−', '-').toDecimalOrNull() } }
+    val snackbar = remember { SnackbarHostState() }
+    val undo by viewModel.undo.collectAsStateWithLifecycle()
+    val removalMessage = stringResource(Res.string.stats_removed)
+    val undoLabel = stringResource(Res.string.undo)
+    LaunchedEffect(undo) {
+        val action = undo ?: return@LaunchedEffect
+        if (snackbar.showSnackbar(removalMessage, undoLabel, withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+            viewModel.undoRemoval(action)
+        } else viewModel.dismissUndo(action)
+    }
     val summary = remember(values) { Statistics.summarize(values) }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.containerTransform("settings", isScreen = true).fillMaxSize()) {
@@ -169,30 +268,21 @@ fun StatisticsScreen(
                 }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                     Spacer(Modifier.height(topBarInset()))
-                    // The numbers so far, each a chip you can take out; the one being typed at the end.
-                    // The same 8dp between rows as between chips: chips otherwise pad themselves out to a
-                    // 48dp touch target, which opens the rows up twice as wide as the columns.
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateContentSize(com.bernaferrari.calculator.ui.motionSpec(androidx.compose.animation.core.spring()))) {
-                        state.values.forEachIndexed { i, v ->
-                            InputChip(
-                                selected = false,
-                                onClick = { haptics.tap(); viewModel.onRemove(i) },
-                                label = { Text(formatter.number(v), style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 16.sp)) },
-                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize)) },
-                            )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.values.forEachIndexed { index, raw ->
+                            val number = formatter.number(raw)
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(number, modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                                    IconButton(onClick = { haptics.tap(); viewModel.onRemove(index) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "${stringResource(Res.string.tape_delete)} $number",
+                                            modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
                         }
-                        InputChip(
-                            selected = true,
-                            onClick = {},
-                            label = {
-                                Text(
-                                    (if (state.entry.isEmpty()) "" else formatter.number(state.entry)) + "|",
-                                    style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 16.sp),
-                                )
-                            },
-                        )
-                    }
+                        Text(formatter.number(state.entry) + "|", style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
                     }
                     if (summary == null) {
                         Text(
@@ -215,8 +305,8 @@ fun StatisticsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 16.dp)) {
                             tiles.chunked(2).forEach { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    pair.forEachIndexed { i, (label, value) ->
-                                        StatTile(label, value?.let { NumberFormatter.format(it, 10) }, formatter, emphasized = label == Res.string.stats_mean) {
+                                    pair.forEach { (label, value) ->
+                                        StatTile(label, value, formatter, emphasized = label == Res.string.stats_mean) {
                                             haptics.confirm(); onUse(it)
                                         }
                                     }
@@ -225,6 +315,7 @@ fun StatisticsScreen(
                         }
                     }
                 }
+                SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
                 }
                 StatsKeypad(
                     haptics = haptics,
@@ -243,23 +334,26 @@ fun StatisticsScreen(
 }
 
 @Composable
-private fun RowScope.StatTile(label: StringResource, value: String?, formatter: DisplayFormatter, emphasized: Boolean, onUse: (String) -> Unit) {
+internal fun RowScope.StatTile(label: StringResource, value: Decimal?, formatter: DisplayFormatter, emphasized: Boolean, onUse: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(RoundedCornerShape(20.dp))
             .background(if (emphasized) colors.primaryContainer else colors.surfaceContainerHigh)
-            .clickable(enabled = value != null) { value?.let(onUse) }
+            .clickable(enabled = value != null) { value?.let { onUse(NumberFormatter.exact(it)) } }
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = if (emphasized) colors.onPrimaryContainer else colors.onSurfaceVariant)
-        Text(
-            value?.let(formatter::number) ?: "—",
-            style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp, fontWeight = FontWeight.Medium),
-            color = if (emphasized) colors.onPrimaryContainer else colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        val labelText = value?.let {
+            if (it.stripTrailingZeros().precision() <= 20) formatter.number(NumberFormatter.exact(it))
+            else "≈ " + formatter.number(NumberFormatter.format(it, 10))
+        } ?: "—"
+        FitText(
+            labelText,
+            style = TextStyle(fontFamily = GoogleSansFlex, fontWeight = FontWeight.Medium,
+                color = if (emphasized) colors.onPrimaryContainer else colors.onSurface),
+            maxSize = 22.sp, minSize = 16.sp, wrapAtMinimum = true,
         )
     }
 }
@@ -292,8 +386,8 @@ private fun StatsKeypad(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.weight(1f)) {
-            Row(Modifier.weight(1f)) { Key("⌫", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onClick = onDelete, icon = true) }
-            Row(Modifier.weight(1f)) { Key("±", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onClick = onNegate) }
+            Row(Modifier.weight(1f)) { Key("⌫", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onClick = onDelete, icon = true, description = stringResource(Res.string.converter_backspace)) }
+            Row(Modifier.weight(1f)) { Key("±", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onClick = onNegate, description = stringResource(Res.string.key_desc_sign)) }
             Row(Modifier.weight(2f)) {
                 Key(
                     stringResource(Res.string.stats_add),
@@ -317,9 +411,10 @@ private fun RowScope.Key(
     weight: Float = 1f,
     icon: Boolean = false,
     small: Boolean = false,
+    description: String = label,
     onClick: () -> Unit,
 ) {
-    KeyCell(container = container, content = content, description = label, haptics = haptics, onClick = onClick, modifier = Modifier.weight(weight).fillMaxHeight()) {
+    KeyCell(container = container, content = content, description = description, haptics = haptics, onClick = onClick, modifier = Modifier.weight(weight).fillMaxHeight()) {
         if (icon) Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
         else Text(label, style = TextStyle(fontFamily = GoogleSansFlex, fontSize = if (small) 20.sp else 28.sp, fontWeight = if (small) FontWeight.Medium else FontWeight.Normal), color = content)
     }

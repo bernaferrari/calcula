@@ -7,6 +7,8 @@ import com.bernaferrari.calculator.data.*
 import com.bernaferrari.calculator.domain.input.Calculator
 import com.bernaferrari.calculator.domain.input.CalculatorWork
 import com.bernaferrari.calculator.domain.input.Key
+import com.bernaferrari.calculator.domain.convert.Category
+import com.bernaferrari.calculator.ui.converter.ConverterViewModel
 import com.bernaferrari.calculator.domain.model.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -31,13 +33,102 @@ class CalculatorViewModelTest {
     ) = CalculatorViewModel(history, preferences, saved, dispatcher, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher())).also { models.put("vm${count++}", it) }
     private fun snapshot(saved: SavedStateHandle) = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
 
+    @Test fun squareRootFlickCompletesTheFirstRunTip() = runTest {
+        val calculator = vm()
+        calculator.state.first { !it.swipeHintSeen }
+        calculator.onSwipeKey(Key.SQRT)
+        assertEquals("√", calculator.state.first { it.swipeHintSeen }.text)
+        assertTrue(StoredPreferencesRepository(store).getUserPreferences().first().swipeHintSeen)
+    }
+
+    @Test fun seededConversionReplacesExpressionAndSupportsUndo() = runTest {
+        val saved = SavedStateHandle()
+        val calculator = vm(saved)
+        calculator.loadExpression("5+5")
+        calculator.insertNumber("6.21371192237", replaceCurrent = true)
+        assertEquals("6.21371192237", saved.get<String>("text"))
+        calculator.onKey(Key.UNDO)
+        assertEquals("5+5", saved.get<String>("text"))
+    }
+
+    @Test fun seededConversionReplacesOnlyXInRpn() = runTest {
+        preferences.update { it.copy(rpn = true) }
+        val saved = SavedStateHandle()
+        val calculator = vm(saved)
+        calculator.insertNumber("7")
+        calculator.insertNumber("10")
+        calculator.insertNumber("6.21371192237", replaceCurrent = true)
+        assertEquals(listOf("6.21371192237", "7"), saved.get<Array<String>>("rpn_stack")?.toList())
+    }
+
     @Test fun initialHintStyleMatchesDefaultPreferences() {
         assertEquals(UserPreferences().hints, vm().state.value.flickHints)
     }
 
-    @Test fun exportIncludesEntriesBeyondDisplayLimit() = runTest {
-        repeat(250) { history.insertCalculation(CalculationHistory(expression = "$it+1", result = "${it + 1}")) }
-        assertEquals(250, vm().historyForExport().size)
+    @Test fun fullHistoryAndExportIncludeTheSameEntries() = runTest {
+        repeat(205) { history.insertCalculation(CalculationHistory(expression = "$it+1", result = "${it + 1}")) }
+        val calculator = vm()
+        val visible = calculator.state.first { it.history.isNotEmpty() }.history
+        assertEquals(205, visible.size)
+        assertEquals(calculator.historyForExport(), visible)
+    }
+
+    @Test fun conversionUsesTheUnderlyingPreviewResultAndRpnRegister() = runTest {
+        preferences.updateDecimalPlaces(2)
+        val calculator = vm()
+        val converter = ConverterViewModel(SavedStateHandle()).apply { onCategory(Category.TIME) }
+        calculator.loadExpression("1÷3")
+        assertEquals("0.33", calculator.state.first { it.preview != null }.preview)
+        converter.seed(assertNotNull(calculator.numberForConverter()))
+        assertEquals("20", converter.state.value.output)
+
+        calculator.onKey(Key.EQUALS)
+        converter.seed(assertNotNull(calculator.numberForConverter()))
+        assertEquals("20", converter.state.value.output)
+
+        preferences.update { it.copy(rpn = true) }
+        listOf(Key.D1, Key.EQUALS, Key.D3, Key.DIVIDE).forEach(calculator::onKey)
+        converter.seed(assertNotNull(calculator.numberForConverter()))
+        assertEquals("20", converter.state.value.output)
+    }
+
+    @Test fun namedMemoryKeepsAnExactIntegerAndASymbolicFractionAfterReload() = runTest {
+        val calculator = vm()
+        calculator.loadExpression("1000000000000001")
+        calculator.onStoreMemory()
+        calculator.loadExpression("1÷3")
+        calculator.onStoreMemory()
+        val reopenedPreferences = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
+        val reopened = CalculatorViewModel(history, reopenedPreferences, SavedStateHandle(), UnconfinedTestDispatcher(),
+            kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher()))
+        models.put("reopened", reopened)
+
+        reopened.onRecallMemory(0)
+        assertEquals("1000000000000001", reopened.state.first().text)
+        reopened.onKey(Key.CLEAR)
+        reopened.onRecallMemory(1)
+        listOf(Key.TIMES, Key.D3, Key.EQUALS).forEach(reopened::onKey)
+        val result = reopened.state.first { it.resultShown }.resultDisplay
+        assertEquals("1", result?.decimal?.text)
+        assertFalse(assertNotNull(result).decimal.approximate)
+    }
+
+    @Test fun memoryAdditionKeepsTheLowDigitsAndReadsLegacyMemories() = runTest {
+        preferences.update { it.copy(memories = listOf(Memory("1000000000000001", "Running total"))) }
+        val calculator = vm()
+        calculator.loadExpression("2")
+        calculator.onMemory(MemoryOp.ADD)
+        assertEquals(Memory("1000000000000003", "Running total"), preferences.getUserPreferences().first().memories.single())
+    }
+
+    @Test fun editingHistoryInRpnDoesNotReplaceTheStandardDraft() = runTest {
+        val saved = SavedStateHandle()
+        val calculator = vm(saved)
+        calculator.loadExpression("5+5")
+        preferences.update { it.copy(rpn = true) }
+        calculator.state.first { it.rpn }
+        calculator.onEditExpression(CalculationHistory(expression = "2+3", result = "5"))
+        assertEquals("5+5", saved.get<String>("text"))
     }
 
     @Test fun repeatedEqualsSurvivesRecreation() = runTest {
@@ -95,6 +186,26 @@ class CalculatorViewModelTest {
         assertEquals("0.333333333333333", entry.result)
         assertEquals("1⁄3", entry.exactResult)
         assertEquals("1/3", Calculator.exactResultForCopy(entry.copy(resultOperand = null)))
+    }
+
+    @Test fun recallingTwoRoundedHistoryEntriesSurvivesRecreation() = runTest {
+        preferences.updateDecimalPlaces(2)
+        val saved = SavedStateHandle()
+        val calculator = vm(saved)
+        calculator.loadExpression("1÷3")
+        calculator.onKey(Key.EQUALS)
+        val entry = history.getAllHistory().first().single()
+        assertEquals("0.33", entry.result)
+        calculator.onKey(Key.CLEAR)
+        calculator.onUseResult(entry)
+        calculator.onKey(Key.PLUS)
+        calculator.onUseResult(entry)
+        val restored = vm(snapshot(saved))
+        restored.onKey(Key.EQUALS)
+        restored.onKey(Key.TIMES)
+        restored.onKey(Key.D3)
+        restored.onKey(Key.EQUALS)
+        assertEquals("2", restored.state.first { it.resultShown }.text)
     }
 
     @Test fun moreDigitsRequestsProgressivelyLargerBatches() = runTest {

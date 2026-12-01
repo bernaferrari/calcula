@@ -109,7 +109,7 @@ fun Tape(
     expanded: Boolean,
     hideNewestResult: Boolean,
     onUseResult: (CalculationHistory) -> Unit,
-    onEditExpression: (CalculationHistory) -> Unit,
+    onEditExpression: ((CalculationHistory) -> Unit)?,
     onDeleteEntry: (CalculationHistory) -> Unit,
     onClearAll: () -> Unit,
     onCopy: (String) -> Unit,
@@ -176,7 +176,7 @@ private fun TapeList(
     formatter: DisplayFormatter,
     formatColors: DisplayFormatter.Colors,
     onUseResult: (CalculationHistory) -> Unit,
-    onEditExpression: (CalculationHistory) -> Unit,
+    onEditExpression: ((CalculationHistory) -> Unit)?,
     onDeleteEntry: (CalculationHistory) -> Unit,
     onCopy: (String) -> Unit,
     onNote: (CalculationHistory, String) -> Unit,
@@ -184,32 +184,36 @@ private fun TapeList(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    LazyColumn(
-        state = state,
-        reverseLayout = true,
-        contentPadding = PaddingValues(top = (if (expanded) 8.dp else 24.dp) + topInset),
-        modifier = modifier
-            // Fade the oldest entries out at the top instead of cutting them off.
+    val tapeModifier = if (expanded) modifier else modifier
+            // Fade the oldest entries out at the top of the calculator tape.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
                 val h = size.height.coerceAtLeast(1f)
                 val bar = topInset.toPx()
+                // Gradient stops must climb monotonically inside 0..1 or the brush throws.
+                val s1 = (bar / h).coerceIn(0f, 1f)
+                val s2 = ((bar + 24.dp.toPx()) / h).coerceIn(s1, 1f)
                 drawRect(
                     if (bar <= 0f) Brush.verticalGradient(
                         0f to Color.Transparent,
                         // Just a short soft edge so entries don't clip hard at the top.
-                        20.dp.toPx() / h to Color.Black,
+                        (20.dp.toPx() / h).coerceIn(0f, 1f) to Color.Black,
                     ) else Brush.verticalGradient(
                         // Behind the status bar entries stay visible but quiet (towards the
                         // background, lighter or darker with the theme), so the clock still reads.
                         0f to Color.Black.copy(alpha = 0.2f),
-                        bar / h to Color.Black.copy(alpha = 0.55f),
-                        (bar + 24.dp.toPx()) / h to Color.Black,
+                        s1 to Color.Black.copy(alpha = 0.55f),
+                        s2 to Color.Black,
                     ),
                     blendMode = BlendMode.DstIn,
                 )
-            },
+            }
+    LazyColumn(
+        state = state,
+        reverseLayout = !expanded,
+        contentPadding = if (expanded) PaddingValues(bottom = 16.dp) else PaddingValues(top = 24.dp + topInset),
+        modifier = tapeModifier,
     ) {
         items(rows, key = { it.key }, contentType = { it::class }) { row ->
             when (row) {
@@ -229,7 +233,7 @@ private fun TapeList(
                     onDeleteEntry = onDeleteEntry,
                     onCopy = onCopy,
                     onNote = onNote,
-                    modifier = Modifier.animateItem(fadeInSpec = tween(220, delayMillis = 140), placementSpec = if (LocalReduceMotion.current) null else spring()),
+                    modifier = Modifier.animateItem(fadeInSpec = if (LocalReduceMotion.current) null else tween(220, delayMillis = 140), placementSpec = if (LocalReduceMotion.current) null else spring()),
                 )
             }
         }
@@ -244,7 +248,7 @@ private fun TapeEntry(
     formatter: DisplayFormatter,
     formatColors: DisplayFormatter.Colors,
     onUseResult: (CalculationHistory) -> Unit,
-    onEditExpression: (CalculationHistory) -> Unit,
+    onEditExpression: ((CalculationHistory) -> Unit)?,
     onDeleteEntry: (CalculationHistory) -> Unit,
     onCopy: (String) -> Unit,
     onNote: (CalculationHistory, String) -> Unit,
@@ -329,7 +333,9 @@ private fun TapeEntry(
                             onClick = { menu = false; onCopy(exact) },
                         )
                     }
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.tape_edit)) }, onClick = { menu = false; onEditExpression(entry) })
+                    if (onEditExpression != null) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.tape_edit)) }, onClick = { menu = false; onEditExpression(entry) })
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (entry.note == null) Res.string.tape_note_add else Res.string.tape_note_edit)) },
                         onClick = { menu = false; noting = true },
@@ -366,19 +372,19 @@ private fun DayLabel.text(): String = when (this) {
     is DayLabel.Date -> remember(millis) { formatDate(millis) }
 }
 
-/** The list is drawn bottom-up, so each day's header comes after its entries. */
+/** Full history shows the newest day first, with each day above its entries. */
 private fun buildRows(history: List<CalculationHistory>, expanded: Boolean): List<TapeRow> {
     if (!expanded) return history.mapIndexed { i, entry -> TapeRow.Entry(entry, newest = i == 0) }
     val today = epochDay(Clock.System.now().toEpochMilliseconds())
     val rows = mutableListOf<TapeRow>()
     history.groupBy { epochDay(it.timestamp) }.forEach { (day, entries) ->
-        entries.forEach { rows += TapeRow.Entry(it, newest = it === history.first()) }
         val label = when (day) {
             today -> DayLabel.Today
             today - 1 -> DayLabel.Yesterday
             else -> DayLabel.Date(entries.first().timestamp)
         }
         rows += TapeRow.Day(label, day)
+        entries.forEach { rows += TapeRow.Entry(it, newest = it === history.first()) }
     }
     return rows
 }

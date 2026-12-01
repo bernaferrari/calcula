@@ -167,7 +167,7 @@ internal fun DrawScope.drawKeyPoints(
     val h = layout.size.height + pad * 2
     val gap = 16.dp.toPx()
     // Above the point, or below it near the top; always inside the plot.
-    val top = if (center.y - gap - h > 0f) center.y - gap - h else center.y + gap
+    val top = (if (center.y - gap - h > 0f) center.y - gap - h else center.y + gap).coerceIn(pad, max(pad, size.height - h - pad))
     val left = (center.x - w / 2).coerceIn(pad, max(pad, size.width - w - pad))
     // The theme's own raised surface, with a hairline edge to lift it off the plot, in light and dark.
     val corner = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
@@ -251,7 +251,9 @@ internal fun DrawScope.drawGrid(
     val pad = 4.dp.toPx()
 
     var x = ceil(xMin / step) * step
-    while (x <= xMax) {
+    var xLines = 0
+    // Doubles stop moving under small steps near big coordinates; bail out rather than hang.
+    while (x <= xMax && xLines++ < 200) {
         val px = sx(x)
         drawLine(minor, Offset(px, 0f), Offset(px, size.height), 1.dp.toPx())
         if (abs(x) > step / 2) {
@@ -260,10 +262,13 @@ internal fun DrawScope.drawGrid(
             val lx = px - label.size.width / 2f
             if (lx > pad && lx + label.size.width < size.width - pad) drawText(label, topLeft = Offset(lx, ly))
         }
-        x += step
+        val nextX = x + step
+        if (nextX <= x) break
+        x = nextX
     }
     var y = ceil(yMin / step) * step
-    while (y <= yMax) {
+    var yLines = 0
+    while (y <= yMax && yLines++ < 200) {
         val py = sy(y)
         drawLine(minor, Offset(0f, py), Offset(size.width, py), 1.dp.toPx())
         if (abs(y) > step / 2) {
@@ -272,7 +277,9 @@ internal fun DrawScope.drawGrid(
             val ty = py - label.size.height / 2f
             if (ty > pad && ty + label.size.height < size.height - pad) drawText(label, topLeft = Offset(lx, ty))
         }
-        y += step
+        val nextY = y + step
+        if (nextY <= y) break
+        y = nextY
     }
     // Axes: stronger, and pinned to the edge when the origin is off screen, so you never lose your bearings.
     val axisStroke = 1.5.dp.toPx()
@@ -317,7 +324,7 @@ internal fun DrawScope.drawTrace(
     val w = layout.size.width + pad * 2
     val h = layout.size.height + pad * 2
     // The readout sits beside the finger, flipping sides near the edge so it is never under it.
-    val left = if (tx + 24.dp.toPx() + w < size.width) tx + 16.dp.toPx() else tx - 16.dp.toPx() - w
+    val left = (if (tx + 24.dp.toPx() + w < size.width) tx + 16.dp.toPx() else tx - 16.dp.toPx() - w).coerceIn(pad, max(pad, size.width - w - pad))
     val top = 12.dp.toPx()
     // The theme's own raised surface, with a hairline edge to lift it off the plot, in light and dark.
     val corner = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
@@ -340,8 +347,11 @@ private fun niceStep(rough: Double): Double {
 }
 
 /** A grid label with just enough decimals for its step, in the expression language. */
-internal fun label(value: Double, decimals: Int): String =
-    Decimal.fromDouble(value).setScale(decimals, RoundingMode.HALF_UP).toPlainString().replace('-', '−').let { if (it == "−0") "0" else it }
+internal fun label(value: Double, decimals: Int): String {
+    if (!value.isFinite()) return "—"
+    val rounded = Decimal.fromDouble(value).setScale(decimals, RoundingMode.HALF_UP)
+    return (if (rounded.signum() == 0) rounded.abs() else rounded).toPlainString().replace('-', '−')
+}
 
 /** A traced value, rounded to something readable. */
 internal fun readout(value: Double): String {

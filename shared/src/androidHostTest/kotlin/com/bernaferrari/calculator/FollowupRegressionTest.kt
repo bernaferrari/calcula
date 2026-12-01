@@ -33,11 +33,11 @@ class FollowupRegressionTest {
         assertEquals(Decimal(2), CalcEngine.evaluate("aa(2)", functions = functions))
     }
     @Test fun clearingRpnPreservesNotation() {
-        assertEquals(Notation.SCIENTIFIC, Rpn.press(RpnState(stack = listOf(Decimal(2)), notation = Notation.SCIENTIFIC), Key.CLEAR).first.notation)
+        assertEquals(Notation.SCIENTIFIC, Rpn.press(RpnState(stack = listOf(CalcEngine.Value(Decimal(2))), notation = Notation.SCIENTIFIC), Key.CLEAR).first.notation)
     }
     @Test fun rpnCanOperateOnLargePreciseNumbers() {
         val value = Decimal("1.234567890123456E5000")
-        val (state, outcome) = Rpn.press(RpnState(stack = listOf(value)), Key.ABS)
+        val (state, outcome) = Rpn.press(RpnState(stack = listOf(CalcEngine.Value(value))), Key.ABS)
         assertTrue(outcome is RpnOutcome.Evaluated, "$outcome")
         assertNull(state.error)
     }
@@ -49,7 +49,8 @@ class FollowupRegressionTest {
         val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.onInsertText("√(")
-        assertEquals("1.41", saved.get<Array<String>>("rpn_stack")!!.first())
+        assertEquals("1.41", vm.state.first { it.rpn }.stack.first())
+        assertTrue(Decimal(saved.get<Array<String>>("rpn_stack")!!.first()) > Decimal("1.41"))
     }
     @Test fun libraryRpnOperationsRecordHistoryAndReportDomainErrors() = runTest {
         val store = MemoryStringStore()
@@ -75,7 +76,7 @@ class FollowupRegressionTest {
         val vm = CalculatorViewModel(StoredHistoryRepository(store, UnconfinedTestDispatcher()), prefs, saved, UnconfinedTestDispatcher(), CoroutineScope(UnconfinedTestDispatcher()))
         models.put("calculator", vm)
         vm.onInsertText("abs(")
-        assertEquals(Decimal("1.23456789012346E5000"), Decimal(saved.get<Array<String>>("rpn_stack")!!.first()))
+        assertEquals(Decimal("1.234567890123456E5000"), Decimal(saved.get<Array<String>>("rpn_stack")!!.first()))
     }
     @Test fun statisticsReopensScientificValuesForDecimalEditing() {
         val prefs = StoredPreferencesRepository(MemoryStringStore())

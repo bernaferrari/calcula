@@ -2,6 +2,8 @@ package com.bernaferrari.calculator.domain.math
 
 import com.bernaferrari.calculator.domain.model.AngleUnit
 import kotlin.math.abs
+import kotlin.math.nextDown
+import kotlin.math.nextUp
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -81,6 +83,62 @@ class PlotTest {
         assertNull(Curve.compile("x=y=1"))
         assertNull(Plot.compile("x+y"))
     }
+    @Test fun trigonometryPolesAreExactlyUndefinedInDegrees() {
+        for (degrees in listOf(90.0, -90.0, 270.0, 90000000000090.0, -270.0)) {
+            assertTrue(at("tan(x)", degrees, AngleUnit.DEGREES).isNaN(), "tan($degrees)")
+            assertTrue(at("sec(x)", degrees, AngleUnit.DEGREES).isNaN(), "sec($degrees)")
+        }
+        for (degrees in listOf(0.0, 180.0, -180.0, 360.0)) {
+            assertTrue(at("csc(x)", degrees, AngleUnit.DEGREES).isNaN(), "csc($degrees)")
+            assertTrue(at("cot(x)", degrees, AngleUnit.DEGREES).isNaN(), "cot($degrees)")
+        }
+        assertTrue(at("cot(x)", 90.0, AngleUnit.DEGREES) == 0.0)
+        assertTrue(at("sin(x)", 180.0, AngleUnit.DEGREES) == 0.0)
+        assertTrue(at("cos(x)", 90.0, AngleUnit.DEGREES) == 0.0)
+    }
+
+    @Test fun trigonometryEitherSideOfAPoleStaysFiniteWithOppositeSigns() {
+        val below = at("tan(x)", 90.0.nextDown(), AngleUnit.DEGREES)
+        val above = at("tan(x)", 90.0.nextUp(), AngleUnit.DEGREES)
+        assertTrue(below.isFinite() && below > 0, "below: $below")
+        assertTrue(above.isFinite() && above < 0, "above: $above")
+    }
+
+    @Test fun trigonometryPolesAreExactlyUndefinedInRadians() {
+        for (radians in listOf(kotlin.math.PI / 2, -kotlin.math.PI / 2, 11 * kotlin.math.PI / 2)) {
+            assertTrue(at("tan(x)", radians).isNaN(), "tan($radians)")
+            assertTrue(at("sec(x)", radians).isNaN(), "sec($radians)")
+        }
+        assertTrue(at("csc(x)", kotlin.math.PI).isNaN())
+        val below = at("tan(x)", (kotlin.math.PI / 2).nextDown())
+        val above = at("tan(x)", (kotlin.math.PI / 2).nextUp())
+        assertTrue(below.isFinite() && below > 0, "below: $below")
+        assertTrue(above.isFinite() && above < 0, "above: $above")
+    }
+
+    @Test fun largeRadianArgumentsAgreeWithPlatform() {
+        near(kotlin.math.tan(1e20), at("tan(x)", 1e20))
+    }
+
+    @Test fun ordinaryValuesDoNotRoundIntoNaN() {
+        near(1.0, at("sin(x)", 90.0, AngleUnit.DEGREES))
+        near(0.5, at("cos(x)", 60.0, AngleUnit.DEGREES))
+        near(1.0, at("tan(x)", 45.0, AngleUnit.DEGREES))
+        near(2.0, at("sec(x)", 60.0, AngleUnit.DEGREES))
+        near(2.0, at("csc(x)", 30.0, AngleUnit.DEGREES))
+        near(1.0, at("cot(x)", 45.0, AngleUnit.DEGREES))
+    }
+
+    @Test fun negativeBasePowersNeedAGenuineOddDenominator() {
+        near(-2.0, at("(−8)^(1÷3)", 0.0))
+        near(-32.0, at("(−8)^((1÷3)×5)", 0.0))
+        assertTrue(at("(−8)^0.0000000001", 0.0).isNaN())
+        assertTrue(at("(−8)^0.3333333334", 0.0).isNaN())
+        assertTrue(at("(−1)^0.0000000001", 0.0).isNaN())
+        near(1.0, at("(−1)^2", 0.0))
+        near(4.0, at("(−8)^(2÷3)", 0.0))
+    }
+
 }
 
 class PlotPowerTest {
@@ -122,4 +180,6 @@ class ParameterTest {
     @Test fun calculatorStillRejectsParameters() {
         kotlin.test.assertNull(CalcEngine.evaluateOrNull("2a"))
     }
+
+
 }

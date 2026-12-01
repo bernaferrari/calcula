@@ -31,13 +31,15 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Shared tests and WasmJS compile
-        run: ./gradlew :shared:testAndroidHostTest :shared:compileKotlinWasmJs
+      - name: Shared tests, Android assemble and WasmJS compile
+        run: ./gradlew :shared:testAndroidHostTest :androidApp:assembleDebug :webApp:compileKotlinWasmJs
 
   ios-compile:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Widget history regression
+        run: swiftc iosApp/CalculaWidget/History.swift iosApp/tests/WidgetHistoryCheck.swift -o "$RUNNER_TEMP/widget-history-check" && "$RUNNER_TEMP/widget-history-check"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

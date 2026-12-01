@@ -33,6 +33,7 @@
     <string name="settings_clear_history">Limpar histórico</string>
     <string name="show_history">Mostrar histórico</string>
     <string name="show_keypad">Mostrar teclado</string>
+    <string name="hide_keypad">Ocultar teclado</string>
     <string name="function_layer_description">Funções. Toque para uma, toque de novo ou segure para manter</string>
     <string name="history_empty">Nenhum cálculo ainda</string>
     <string name="history_clear">Limpar</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">Renomear</string>
     <string name="settings_customize_keys">Personalizar teclas</string>
     <string name="settings_customize_keys_summary">Escolha o que cada tecla e deslize faz</string>
-    <string name="customize_hint">Toque numa tecla para escolher o que ela faz, ou num rótulo acima ou abaixo dela para os deslizes.</string>
+    <string name="customize_hint">Toque em uma tecla para mudar as ações de tocar e deslizar.</string>
     <string name="customize_reset">Redefinir</string>
     <string name="customize_none">Nada</string>
     <string name="customize_default">Padrão: %1$s</string>
@@ -272,9 +273,16 @@
     <string name="programmer_hide_bits">Ocultar bits</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Gestos das teclas</string>
-    <string name="gesture_help_hint">Segure uma tecla para ver suas funções.</string>
     <string name="gesture_help_body">Deslize uma tecla para cima para usar a função superior ou para baixo para usar a inferior. Segure a tecla para ver ambas antes de escolher.\n\nDeslize a tecla de apagar para cima para desfazer ou para baixo para refazer uma edição. Esses atalhos se aplicam ao modo de expressões.\n\nToque na prévia do resultado para aceitá-lo. Toque duas vezes na expressão para selecionar texto e aplicar uma função ou parênteses à seleção.\n\nEscolha Rótulos nas configurações para ver as duas direções. Este guia está sempre disponível nas configurações.</string>
     <string name="gesture_help_done">Entendi</string>
     <string name="accessibility_back">Voltar</string>
     <string name="accessibility_more_options">Mais opções</string>
+    <string name="programmer_edit_bits">Editar bits</string>
+    <string name="stats_removed">Valores removidos</string>
+    <string name="gesture_try_square_root">Deslize o 2 para baixo para usar √</string>
+    <string name="gesture_dismiss_tip">Fechar a dica de gesto</string>
+    <string name="settings_pinned_tool">Ferramenta fixada</string>
+    <string name="settings_default_tools">Ferramentas padrão</string>
+    <string name="graph_adjust_parameters">Ajustar parâmetros</string>
+    <string name="gesture_keyboard_shortcuts">Com um teclado físico, foque uma tecla e pressione Shift + ↑ ou Shift + ↓ para usar a função alternativa.</string>
 </resources>

@@ -33,6 +33,7 @@
     <string name="settings_clear_history">Hapus riwayat</string>
     <string name="show_history">Tampilkan riwayat</string>
     <string name="show_keypad">Tampilkan papan tombol</string>
+    <string name="hide_keypad">Sembunyikan papan tombol</string>
     <string name="function_layer_description">Fungsi. Ketuk untuk sekali pakai, lalu ketuk lagi atau tahan agar tetap aktif</string>
     <string name="history_empty">Belum ada perhitungan</string>
     <string name="history_clear">Hapus</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">Ganti nama</string>
     <string name="settings_customize_keys">Sesuaikan tombol</string>
     <string name="settings_customize_keys_summary">Pilih aksi setiap tombol dan gestur usap</string>
-    <string name="customize_hint">Ketuk tombol untuk memilih aksinya, atau label di atas dan bawahnya untuk mengatur gestur usap.</string>
+    <string name="customize_hint">Ketuk tombol untuk mengubah tindakan ketuk dan gesernya.</string>
     <string name="customize_reset">Atur ulang</string>
     <string name="customize_none">Tidak ada</string>
     <string name="customize_default">Bawaan: %1$s</string>
@@ -269,9 +270,16 @@
     <string name="programmer_hide_bits">Sembunyikan bit</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Gestur tombol</string>
-    <string name="gesture_help_hint">Tahan tombol untuk melihat fungsinya.</string>
     <string name="gesture_help_body">Usap tombol ke atas untuk fungsi di atasnya, atau ke bawah untuk fungsi di bawahnya. Tahan untuk melihat kedua fungsi sebelum memilih.\n\nUsap tombol hapus ke atas untuk mengurungkan edit atau ke bawah untuk mengulanginya. Pintasan ini berlaku dalam mode input ekspresi standar.\n\nKetuk pratinjau hasil untuk menggunakannya. Ketuk ekspresi dua kali untuk memilih teks, lalu terapkan fungsi atau tanda kurung pada pilihan itu.\n\nPilih Label di Pengaturan untuk melihat kedua arah usapan. Panduan ini dapat dibuka kembali dari Pengaturan kapan saja.</string>
     <string name="gesture_help_done">Mengerti</string>
     <string name="accessibility_back">Kembali</string>
     <string name="accessibility_more_options">Opsi lainnya</string>
+    <string name="programmer_edit_bits">Edit bit</string>
+    <string name="stats_removed">Nilai dihapus</string>
+    <string name="gesture_try_square_root">Geser 2 ke bawah untuk √</string>
+    <string name="gesture_dismiss_tip">Tutup petunjuk geser</string>
+    <string name="settings_pinned_tool">Alat yang disematkan</string>
+    <string name="settings_default_tools">Alat bawaan</string>
+    <string name="graph_adjust_parameters">Sesuaikan parameter</string>
+    <string name="gesture_keyboard_shortcuts">Dengan keyboard fisik, fokuskan tombol lalu tekan Shift + ↑ atau Shift + ↓ untuk fungsi alternatifnya.</string>
 </resources>

@@ -250,30 +250,30 @@ class GraphViewModel(
         when (key) {
             // On the graph `=` is part of the language: y = …, x² + y² = 9.
             Key.EQUALS -> onKey(Key.EQUATION)
-            Key.CLEAR -> editActive { Editor() }
-            else -> editActive { editor ->
-                Calculator.press(CalcState(editor = editor, angleUnit = AngleUnit.RADIANS), key).first.editor
+            Key.CLEAR -> editActive { _, _ -> Editor() }
+            else -> editActive { editor, fns ->
+                Calculator.press(CalcState(editor = editor, angleUnit = AngleUnit.RADIANS, functions = fns), key).first.editor
             }
         }
     }
 
     /** Drops a function call from the library at the cursor. */
-    fun onInsertText(text: String) = editActive { editor ->
-        Calculator.insertText(CalcState(editor = editor, angleUnit = AngleUnit.RADIANS), text).editor
+    fun onInsertText(text: String) = editActive { editor, fns ->
+        Calculator.insertText(CalcState(editor = editor, angleUnit = AngleUnit.RADIANS, functions = fns), text).editor
     }
 
-    fun onInsertConstant(constant: Constant) = editActive { editor ->
+    fun onInsertConstant(constant: Constant) = editActive { editor, fns ->
         val factor = when (constant.id) {
             "pi", "e", "sqrt2" -> constant.symbol
             else -> constant.value
         }
-        ExpressionEditor.insertFactor(editor, factor)
+        ExpressionEditor.insertFactor(editor, factor, fns)
     }
 
     /** Types a parameter's letter where the cursor is, e.g. from its slider. */
-    fun onInsertParameter(name: Char) = editActive { ExpressionEditor.insertRaw(it, name.toString()) }
+    fun onInsertParameter(name: Char) = editActive { editor, _ -> ExpressionEditor.insertRaw(editor, name.toString()) }
 
-    fun onCursorMoved(position: Int) = editActive { ExpressionEditor.moveCursor(it, position) }
+    fun onCursorMoved(position: Int) = editActive { editor, fns -> ExpressionEditor.moveCursor(editor, position, fns) }
 
     fun onActivate(index: Int) = _state.update { it.copy(active = index.coerceIn(0, it.functions.lastIndex)) }
 
@@ -311,7 +311,10 @@ class GraphViewModel(
         }.withCompiled()
     }
 
-    fun onViewport(viewport: Viewport) = _state.update { it.copy(viewport = viewport) }
+    fun onViewport(viewport: Viewport) {
+        if (!viewport.centerX.isFinite() || !viewport.centerY.isFinite() || !viewport.span.isFinite() || viewport.span <= 0) return
+        _state.update { it.copy(viewport = viewport) }
+    }
 
     fun onResetView() = onViewport(Viewport())
 
@@ -320,6 +323,7 @@ class GraphViewModel(
      * playback glides between steps.
      */
     fun onParameter(name: Char, value: Double, snapped: Boolean = true) = _state.update { s ->
+        if (!value.isFinite()) return@update s
         val p = s.parameter(name)
         s.copy(parameters = s.parameters + (name to p.copy(value = if (snapped) snap(value, p) else value.coerceIn(p.min, p.max)))).withCompiled()
     }
@@ -331,8 +335,8 @@ class GraphViewModel(
         s.copy(parameters = s.parameters + (name to p.copy(value = snap(p.value, p)))).withCompiled()
     }
 
-    private fun editActive(change: (Editor) -> Editor) = _state.update { s ->
-        s.copy(functions = s.functions.mapIndexed { i, f -> if (i == s.active) GraphFunction(change(f.editor)) else f }).withCompiled()
+    private fun editActive(change: (Editor, List<UserFunction>) -> Editor) = _state.update { s ->
+        s.copy(functions = s.functions.mapIndexed { i, f -> if (i == s.active) GraphFunction(change(f.editor, s.userFunctions)) else f }).withCompiled()
     }
 
     companion object {
@@ -379,9 +383,9 @@ internal fun GraphDocument.toState(userFunctions: List<UserFunction> = emptyList
     return GraphState(
         functions = functions,
         active = active.coerceIn(0, functions.lastIndex),
-        viewport = if (span > 0 && span.isFinite()) Viewport(centerX, centerY, span) else Viewport(),
+        viewport = if (span > 0 && span.isFinite() && centerX.isFinite() && centerY.isFinite()) Viewport(centerX, centerY, span) else Viewport(),
         parameters = parameters.mapNotNull { (k, v) ->
-            k.singleOrNull()?.takeIf { it in PARAMETERS }?.let { it to Parameter(v.value, v.min, v.max) }
+            k.singleOrNull()?.takeIf { it in PARAMETERS }?.takeIf { v.value.isFinite() && v.min.isFinite() && v.max.isFinite() && v.min < v.max }?.let { it to Parameter(v.value.coerceIn(v.min, v.max), v.min, v.max) }
         }.toMap(),
         userFunctions = userFunctions,
     )

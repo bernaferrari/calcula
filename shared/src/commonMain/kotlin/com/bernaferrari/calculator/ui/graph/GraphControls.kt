@@ -5,6 +5,7 @@ import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import androidx.compose.animation.animateColorAsState
@@ -85,23 +86,25 @@ internal fun FunctionList(
     /** A tap inside a function's text: make it active and put the cursor there (a raw offset). */
     onCursor: (index: Int, position: Int) -> Unit,
     onRemove: (Int) -> Unit,
+    editing: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val currentOnActivate by rememberUpdatedState(onActivate)
+    val currentOnCursor by rememberUpdatedState(onCursor)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         state.functions.forEachIndexed { index, function ->
             val active = index == state.active
-            val field by animateColorAsState(if (active) scheme.surfaceContainerHigh else Color.Transparent, label = "field")
+            val field by animateColorAsState(if (active) scheme.surfaceContainerHigh else Color.Transparent, motionSpec(spring()), label = "field")
             val invalid = function.text.isNotBlank() && state.curves[index] == null && !state.pending(index)
             // The row being typed into stays on screen when the list scrolls.
             val inView = remember { BringIntoViewRequester() }
-            LaunchedEffect(active, function.text) { if (active) inView.bringIntoView() }
+            LaunchedEffect(active, editing, function.text) { if (active && editing) inView.bringIntoView() }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .bringIntoViewRequester(inView)
                     .fillMaxWidth()
-                    // Only the row being edited needs to be big; the others are a compact legend.
-                    .heightIn(min = if (active) 48.dp else 36.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(field)
                     .clickable { onActivate(index) }
@@ -129,8 +132,10 @@ internal fun FunctionList(
                 }
                 // A cursor like any text field's: solid while you type or move it, then blinking.
                 val blink = remember { Animatable(1f) }
-                LaunchedEffect(active, function.text, caret) {
+                val reduceMotion = LocalReduceMotion.current
+                LaunchedEffect(active, function.text, caret, reduceMotion, editing) {
                     blink.snapTo(1f)
+                    if (reduceMotion || !editing) return@LaunchedEffect
                     while (active) {
                         delay(550)
                         blink.animateTo(0f, tween(150))
@@ -163,17 +168,17 @@ internal fun FunctionList(
                                 val l = layout
                                 val map = currentPlain.displayToRaw
                                 if (l == null || map.size <= 1) {
-                                    onActivate(index)
+                                    currentOnActivate(index)
                                     return@detectTapGestures
                                 }
                                 val offset = l.getOffsetForPosition(position) - prefix
-                                onCursor(index, map[offset.coerceIn(0, map.lastIndex)])
+                                currentOnCursor(index, map[offset.coerceIn(0, map.lastIndex)])
                             }
                         }
                         .drawWithContent {
                             drawContent()
                             val l = layout ?: return@drawWithContent
-                            if (!active) return@drawWithContent
+                            if (!active || !editing) return@drawWithContent
                             val rect = l.getCursorRect(caret.coerceIn(0, l.layoutInput.text.length))
                             val w = 2.dp.toPx()
                             drawRect(
@@ -185,7 +190,7 @@ internal fun FunctionList(
                 )
                 if (state.functions.size > 1 || function.text.isNotEmpty()) {
                     // One size for every row, so the ✕ stays put as rows become active.
-                    IconButton(onClick = { onRemove(index) }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { onRemove(index) }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.graph_remove), tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -212,6 +217,8 @@ internal fun ParameterSliders(
             key(name) {
                 val p = state.parameter(name)
                 val currentP by rememberUpdatedState(p)
+                val currentOnChange by rememberUpdatedState(onChange)
+                val currentOnTick by rememberUpdatedState(onTick)
                 var playing by remember { mutableStateOf(false) }
                 LaunchedEffect(playing) {
                     if (!playing) return@LaunchedEffect
@@ -221,20 +228,21 @@ internal fun ParameterSliders(
                     while (true) {
                         val now = withFrameNanos { it }
                         val q = currentP
-                        var next = q.value + direction * (q.max - q.min) / 4.0 * ((now - last) / 1e9)
-                        if (next >= q.max) { next = q.max; direction = -1.0; onTick() }
-                        if (next <= q.min) { next = q.min; direction = 1.0; onTick() }
-                        onChange(name, next, false)
+                        val dt = ((now - last) / 1e9).coerceIn(0.0, 0.05) // a dropped frame or an app switch mustn't vault the slider
+                        var next = q.value + direction * (q.max - q.min) / 4.0 * dt
+                        if (next >= q.max) { next = q.max; direction = -1.0; currentOnTick() }
+                        if (next <= q.min) { next = q.min; direction = 1.0; currentOnTick() }
+                        currentOnChange(name, next, false)
                         last = now
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Surface(
                         onClick = { onInsert(name) },
                         shape = CircleShape,
                         color = scheme.primaryContainer,
                         contentColor = scheme.onPrimaryContainer,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(name.toString(), style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 19.sp, fontWeight = FontWeight.Medium))

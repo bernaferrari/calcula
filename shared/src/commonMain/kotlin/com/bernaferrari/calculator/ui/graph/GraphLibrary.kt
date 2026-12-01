@@ -1,5 +1,7 @@
 package com.bernaferrari.calculator.ui.graph
 
+import androidx.compose.animation.core.spring
+import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -135,6 +137,7 @@ private fun legendText(function: GraphFunction, formatter: DisplayFormatter, sch
 private fun GraphThumbnail(graph: GraphState, colors: List<Color>, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Canvas(modifier.clip(RoundedCornerShape(12.dp)).background(scheme.surfaceContainerHighest)) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val v = graph.viewport
         val unitsPerPx = v.span / size.width
         val xMin = v.centerX - size.width / 2 * unitsPerPx
@@ -242,11 +245,11 @@ internal fun GraphLibrarySheet(
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             if (pinned.isNotEmpty()) {
                 item("pinned") { SectionLabel(stringResource(Res.string.graph_pinned)) }
-                items(pinned, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
+                items(pinned, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem(placementSpec = if (LocalReduceMotion.current) null else spring())) }
             }
             if (recent.isNotEmpty()) {
                 item("recent") { SectionLabel(stringResource(Res.string.graph_recent)) }
-                items(recent, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem()) }
+                items(recent, key = { it.id }) { LibraryRow(it, colors, formatter, userFunctions, onRestore, onTogglePin, onDelete, Modifier.animateItem(placementSpec = if (LocalReduceMotion.current) null else spring())) }
             }
         }
     }

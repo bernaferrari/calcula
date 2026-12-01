@@ -2,6 +2,8 @@ package com.bernaferrari.calculator.ui.converter
 
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -127,8 +129,6 @@ fun ConverterScreen(
     val reduceMotion = com.bernaferrari.calculator.ui.calculator.LocalReduceMotion.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(seed) { if (seed != null) viewModel.seed(seed) }
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val settings: SettingsViewModel = viewModel { SettingsViewModel() }
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val haptics = rememberHaptics(enabled = { prefs.hapticFeedback }, sounds = { prefs.soundEnabled })
@@ -175,6 +175,7 @@ fun ConverterScreen(
 private fun UnitRow(
     unit: MeasureUnit,
     text: String,
+    approximate: Boolean,
     active: Boolean,
     picking: Boolean,
     dimmed: Boolean,
@@ -224,7 +225,7 @@ private fun UnitRow(
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             FitText(
-                text = if (text.isEmpty()) "0" else formatter.number(text),
+                text = if (text.isEmpty()) "0" else (if (approximate) "≈ " else "") + formatter.number(text),
                 style = TextStyle(
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Normal,
@@ -316,8 +317,8 @@ private fun ConverterKeypad(
                 when (index) {
                     // The same tones as the calculator: its side column tinted, C marked by its ink.
                     0 -> IconKey(colors.secondaryContainer, colors.onSecondaryContainer, haptics, onDelete, onLongClick = onClear)
-                    1 -> TextKey("C", colors.surfaceContainerHighest, colors.tertiary, haptics, onClear)
-                    else -> TextKey("±", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onNegate)
+                    1 -> TextKey("C", colors.surfaceContainerHighest, colors.tertiary, haptics, onClear, description = stringResource(Res.string.key_desc_clear))
+                    else -> TextKey("±", colors.secondaryContainer, colors.onSecondaryContainer, haptics, onNegate, description = stringResource(Res.string.key_desc_sign))
                 }
             }
         }
@@ -337,11 +338,12 @@ private fun androidx.compose.foundation.layout.RowScope.TextKey(
     haptics: Haptics,
     onClick: () -> Unit,
     weight: Float = 1f,
+    description: String = label,
 ) {
     KeyCell(
         container = container,
         content = content,
-        description = label,
+        description = description,
         haptics = haptics,
         onClick = onClick,
         modifier = Modifier.weight(weight).fillMaxHeight(),
@@ -373,7 +375,7 @@ private fun androidx.compose.foundation.layout.RowScope.IconKey(
 private fun androidx.compose.foundation.layout.RowScope.UseKey(enabled: Boolean, haptics: Haptics, onUse: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val description = stringResource(Res.string.converter_use_description)
-    val container by animateColorAsState(if (enabled) colors.primary else colors.surfaceContainerHighest, label = "use")
+    val container by animateColorAsState(if (enabled) colors.primary else colors.surfaceContainerHighest, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "use")
     val content = if (enabled) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.5f)
     KeyCell(
         container = container,
@@ -453,6 +455,7 @@ private fun ConverterCard(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val result = remember(state) { state.result }
     // Both rows live in one card, the swap button riding the seam between them.
     var turns by remember { mutableFloatStateOf(0f) }
     val rotation by animateFloatAsState(turns * 180f, com.bernaferrari.calculator.ui.motionSpec(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)), label = "swap")
@@ -464,10 +467,12 @@ private fun ConverterCard(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(6.dp)) {
                 listOf(true, false).forEach { top ->
+                    val active = state.topActive == top
                     UnitRow(
                         unit = if (top) state.top else state.bottom,
-                        text = if (top) state.topText else state.bottomText,
-                        active = state.topActive == top,
+                        text = if (active) state.input else result?.text.orEmpty(),
+                        approximate = !active && result?.approximate == true,
+                        active = active,
                         formatter = formatter,
                         picking = picking == top,
                         dimmed = picking != null && picking != top,
@@ -510,7 +515,7 @@ private fun ConverterKeysPane(
     AnimatedContent(
         targetState = picking,
         transitionSpec = {
-            if (reduceMotion) fadeIn() togetherWith fadeOut() else (fadeIn(tween(160, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.94f)) togetherWith
+            if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None else (fadeIn(tween(160, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.94f)) togetherWith
                 (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.96f))
         },
         label = "keypad",
@@ -526,7 +531,7 @@ private fun ConverterKeysPane(
                 onClear = viewModel::onClear,
                 onNegate = viewModel::onNegate,
                 canUse = state.output.isNotEmpty(),
-                onUse = { onUse(state.output) },
+                onUse = { state.valueForCalculator?.let(onUse) },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

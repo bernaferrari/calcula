@@ -9,13 +9,13 @@ object SpokenMath {
         "to the power of" to "^", "raised to" to "^", "divided by" to "÷", "multiplied by" to "×",
         "square root of" to "√", "cube root of" to "∛", "percent of" to "%×", "% of" to "%×",
         "squared" to "²", "cubed" to "³", "factorial" to "!",
-        "times" to "×", "plus" to "+", "minus" to "−", "over" to "÷", "percent" to "%",
+        "times" to "×", "plus" to "+", "minus" to "−", "negative" to "−", "over" to "÷", "percent" to "%",
         "point" to ".", "pi" to "π", "open parenthesis" to "(", "close parenthesis" to ")",
     )
 
     fun normalize(input: String): String {
-        var text = " " + input.lowercase().trim().removeSuffix("?").removeSuffix("=") + " "
-        text = text.replace(Regex("^ *(what is|what's|calculate|compute) "), " ")
+        var text = " " + input.lowercase().trim().trimEnd(' ', '?', '=') + " "
+        text = text.replace(Regex("^ *(what is|what['’]s|calculate|compute) "), " ")
         for ((words, symbol) in phrases) text = text.replace(Regex("(?<![a-z])${Regex.escape(words)}(?![a-z])"), symbol)
         return text
             // 3 x 4 means times; the x of a graph never comes this way.

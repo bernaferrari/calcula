@@ -1,5 +1,13 @@
 package com.bernaferrari.calculator.ui.graph
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import com.bernaferrari.calculator.ui.calculator.revealOnHold
 import androidx.compose.runtime.mutableIntStateOf
 import com.bernaferrari.calculator.ui.calculator.ResizePill
@@ -15,6 +23,8 @@ import com.bernaferrari.calculator.domain.model.hints
 import com.bernaferrari.calculator.ui.calculator.FunctionLayer
 import com.bernaferrari.calculator.ui.calculator.LayerSwitch
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -68,13 +78,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bernaferrari.calculator.AppGraph
@@ -101,6 +115,7 @@ import com.bernaferrari.calculator.ui.library.LibraryTab
  * functions in the middle (tap one to edit it), and the calculator's own keys below, flicks
  * included, with `x` where `%` usually sits (flick it up for `y`) and `=` typing equations.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GraphScreen(
     onNavigateBack: () -> Unit,
@@ -122,6 +137,17 @@ fun GraphScreen(
     val exportMeasurer = rememberTextMeasurer()
     val exportFont = GoogleSansFlex
     val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    // Rendering is quick but PNG encoding is not: it happens off the main thread, like the usage card.
+    val shareGraph: () -> Unit = {
+        val bitmap = renderGraphImage(state, colors, scheme, exportMeasurer, formatter, exportFont)
+        scope.launch {
+            val bytes = withContext(Dispatchers.Default) { runCatching { bitmap.encodePng() }.getOrNull() }
+            if (bytes != null && bytes.isNotEmpty()) share(bytes, "graph.png")
+        }
+    }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var showParameterControl by remember { mutableStateOf(false) }
     var layer by rememberSaveable { mutableStateOf(FunctionLayer.Off) }
     // The functions beyond the keys, the constants and your own: the calculator's library, for plotting.
     var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -134,22 +160,63 @@ fun GraphScreen(
             // way to add another function, always in reach above the keys.
             // Like the calculator's bar, it's also a handle: drag it to size the keys (portrait only).
             // While dragging, its controls step back for the same pill that shows the size.
+            val compact = maxHeight < 680.dp
+            val plotWeight = if (compact) 0.52f else 0.55f
+            val compactKeypad = compact && (if (landscape) maxWidth * (1f - plotWeight) else maxWidth) >= 256.dp
+            val onShowParameters: (() -> Unit)? = if (editing && compact && state.used.isNotEmpty()) {
+                { editing = false; showParameterControl = true }
+            } else null
+            BackHandler(enabled = editing && !moreOpen && !libraryOpen) { editing = false }
             if (landscape) {
+                val controlsMaxHeight = (maxHeight * 0.18f).coerceAtLeast(60.dp)
+                val toolbar: @Composable () -> Unit = {
+                    GraphKeypadBar(
+                        Modifier, null, layer, onLayer = { layer = it }, haptics, prefs.reduceMotion, state.canAdd,
+                        onMore = { moreOpen = true },
+                        onAdd = { viewModel.onAdd(); editing = true },
+                        editing = editing,
+                        onToggleKeypad = { editing = !editing },
+                    )
+                }
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.weight(0.55f).fillMaxHeight()) {
-                        GraphHeader(haptics, onNavigateBack, onLibrary = { libraryOpen = true }, onShare = { share(renderGraphImage(state, colors, scheme, exportMeasurer, formatter, exportFont).encodePng(), "graph.png") }, onHome = { homeRequests++ })
-                        GraphPlotPane(state, colors, formatter, viewModel, haptics, homeRequests, onHome = { homeRequests++ }, modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp + bottomInset))
+                    Column(Modifier.weight(plotWeight).fillMaxHeight()) {
+                        GraphHeader(haptics, onNavigateBack, onLibrary = { libraryOpen = true }, onShare = shareGraph, onHome = { homeRequests++ },
+                            onShowParameters = onShowParameters)
+                        GraphPlotPane(state, colors, formatter, viewModel, haptics, homeRequests, onHome = { homeRequests++ },
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = if (compact) 8.dp else 12.dp + bottomInset))
+                        if (compact) {
+                            toolbar()
+                            Spacer(Modifier.height(bottomInset))
+                        }
                     }
-                    Column(Modifier.weight(0.45f).fillMaxHeight().statusBarsPadding()) {
-                        GraphFunctionsSection(state, colors, formatter, haptics, viewModel)
-                        GraphKeypadBar(Modifier, null, layer, onLayer = { layer = it }, haptics, prefs.reduceMotion, state.canAdd, onMore = { moreOpen = true }, onAdd = viewModel::onAdd)
-                        GraphKeypadPane(formatter, haptics, layer, onLayerUsed = { if (layer == FunctionLayer.Once) layer = FunctionLayer.Off }, viewModel, prefs.hints, bottomInset, state.nextParameter, Modifier.weight(1f).fillMaxWidth())
+                    Column(Modifier.weight(1f - plotWeight).fillMaxHeight().statusBarsPadding()) {
+                        GraphControlsPane(
+                            state, colors, formatter, haptics, viewModel, editing,
+                            showParameters = !editing || !compact,
+                            revealParameters = showParameterControl, onParametersRevealed = { showParameterControl = false },
+                            onEdit = { editing = true },
+                            modifier = if (editing) Modifier.heightIn(max = controlsMaxHeight)
+                                else Modifier.weight(1f).padding(bottom = bottomInset),
+                        )
+                        if (!compact) toolbar()
+                        if (editing) {
+                            GraphKeypadPane(formatter, haptics, layer, onLayerUsed = { if (layer == FunctionLayer.Once) layer = FunctionLayer.Off },
+                                viewModel, prefs.hints, bottomInset, state.nextParameter, Modifier.weight(1f).fillMaxWidth(), compactKeypad)
+                        } else {
+                            Spacer(Modifier.height(bottomInset))
+                        }
                     }
                 }
             } else {
-                val defaultRow = (maxHeight * 0.34f / 5).coerceIn(50.dp, 68.dp)
-                val minRow = 50.dp
-                val maxRow = max(defaultRow, min(maxHeight * 0.5f / 5, 88.dp))
+                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
+                val rows = if (compactKeypad) 4 else 5
+                val minPlot = minOf(200.dp, maxHeight * if (compact) 0.225f else 0.28f)
+                val controlsHeight = 60.dp
+                val maxKeypad = (maxHeight - top - GraphBarHeight - bottomInset - minPlot - controlsHeight)
+                    .coerceAtLeast(1.dp)
+                val maxRow = minOf(maxKeypad / rows, 88.dp)
+                val minRow = minOf(maxRow, 54.dp + 12.dp / rows)
+                val defaultRow = (maxHeight * 0.36f / rows).coerceIn(minRow, maxRow)
                 var dragRow by remember { mutableStateOf<Dp?>(null) }
                 var dragging by remember { mutableStateOf(false) }
                 // Holding the bar shows the size pill before any drag, so people find it.
@@ -179,39 +246,41 @@ fun GraphScreen(
                         mode = ResizeFeedback.Mode.Resize,
                     )
                 }
-                val keypad = rowHeight * 5 + bottomInset
-                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
-                // The plot is the point: it always keeps a good share of the screen. The functions and
-                // sliders get what's left and scroll beyond that, instead of squeezing the plot to a strip.
-                val minPlot = maxOf(200.dp, maxHeight * 0.3f)
-                val panel = (maxHeight - top - keypad - GraphBarHeight - minPlot).coerceAtLeast(96.dp)
+                val keypad = rowHeight * rows + bottomInset
+                val panel = if (editing) {
+                    (maxHeight - top - keypad - GraphBarHeight - minPlot).coerceAtLeast(controlsHeight)
+                } else {
+                    maxOf(controlsHeight, maxHeight * 0.29f)
+                }
                 Column(Modifier.fillMaxSize()) {
-                    GraphHeader(haptics, onNavigateBack, onLibrary = { libraryOpen = true }, onShare = { share(renderGraphImage(state, colors, scheme, exportMeasurer, formatter, exportFont).encodePng(), "graph.png") }, onHome = { homeRequests++ })
+                    GraphHeader(haptics, onNavigateBack, onLibrary = { libraryOpen = true }, onShare = shareGraph, onHome = { homeRequests++ },
+                            onShowParameters = onShowParameters)
                     GraphPlotPane(state, colors, formatter, viewModel, haptics, homeRequests, onHome = { homeRequests++ }, modifier = Modifier.weight(1f).fillMaxWidth())
-                    val scroll = rememberScrollState()
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = panel)
-                            // When more rows or sliders are below, the edge fades to say so.
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                if (scroll.canScrollForward) {
-                                    val fade = 28.dp.toPx()
-                                    drawRect(
-                                        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
-                                        topLeft = Offset(0f, size.height - fade),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                }
-                            }
-                            .verticalScroll(scroll),
-                    ) {
-                        GraphFunctionsSection(state, colors, formatter, haptics, viewModel)
+                    GraphControlsPane(
+                        state, colors, formatter, haptics, viewModel, editing,
+                        showParameters = !editing || !compact,
+                            revealParameters = showParameterControl, onParametersRevealed = { showParameterControl = false },
+                        onEdit = { editing = true },
+                        modifier = Modifier.heightIn(max = panel),
+                    )
+                    GraphKeypadBar(
+                        handle = if (editing) handle else Modifier,
+                        resize = resize.takeIf { editing },
+                        layer = layer,
+                        onLayer = { layer = it },
+                        haptics = haptics,
+                        reduceMotion = prefs.reduceMotion,
+                        canAdd = state.canAdd,
+                        onMore = { moreOpen = true },
+                        onAdd = { viewModel.onAdd(); editing = true },
+                        editing = editing,
+                        onToggleKeypad = { editing = !editing },
+                    )
+                    if (editing) {
+                        GraphKeypadPane(formatter, haptics, layer, onLayerUsed = { if (layer == FunctionLayer.Once) layer = FunctionLayer.Off }, viewModel, prefs.hints, bottomInset, state.nextParameter, Modifier.fillMaxWidth().height(keypad), compactKeypad)
+                    } else {
+                        Spacer(Modifier.height(bottomInset))
                     }
-                    GraphKeypadBar(handle, resize, layer, onLayer = { layer = it }, haptics, prefs.reduceMotion, state.canAdd, onMore = { moreOpen = true }, onAdd = viewModel::onAdd)
-                    GraphKeypadPane(formatter, haptics, layer, onLayerUsed = { if (layer == FunctionLayer.Once) layer = FunctionLayer.Off }, viewModel, prefs.hints, bottomInset, state.nextParameter, Modifier.fillMaxWidth().height(keypad))
                 }
             }
         }
@@ -268,10 +337,17 @@ private fun GraphHeader(
     onLibrary: () -> Unit,
     onShare: () -> Unit,
     onHome: () -> Unit,
+    onShowParameters: (() -> Unit)?,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp).height(56.dp)) {
         IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back)) }
-        Text(stringResource(Res.string.graph_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(Res.string.graph_title), style = MaterialTheme.typography.titleLarge,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onShowParameters != null) {
+            IconButton(onClick = { haptics.tap(); onShowParameters() }) {
+                Icon(Icons.Outlined.Tune, contentDescription = stringResource(Res.string.graph_adjust_parameters))
+            }
+        }
         IconButton(onClick = { haptics.tap(); onLibrary() }) {
             Icon(Icons.Outlined.History, contentDescription = stringResource(Res.string.graph_open_library), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -309,28 +385,67 @@ private fun GraphPlotPane(
 }
 
 @Composable
-private fun GraphFunctionsSection(
+private fun GraphControlsPane(
     state: GraphState,
     colors: List<androidx.compose.ui.graphics.Color>,
     formatter: DisplayFormatter,
     haptics: Haptics,
     viewModel: GraphViewModel,
+    editing: Boolean,
+    showParameters: Boolean,
+    revealParameters: Boolean,
+    onParametersRevealed: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier,
 ) {
-    FunctionList(
-        state = state,
-        colors = colors,
-        formatter = formatter,
-        onActivate = { haptics.tap(); viewModel.onActivate(it) },
-        onCursor = { index, position -> haptics.tick(); viewModel.onActivate(index); viewModel.onCursorMoved(position) },
-        onRemove = { haptics.heavy(); viewModel.onRemove(it) },
-    )
-    ParameterSliders(
-        state = state,
-        formatter = formatter,
-        onInsert = { haptics.tap(); viewModel.onInsertParameter(it) },
-        onChange = viewModel::onParameter,
-        onTick = haptics::tick,
-    )
+    val scroll = rememberScrollState()
+    Column(
+        modifier.fillMaxWidth()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (scroll.canScrollForward) {
+                    val fade = minOf(16.dp.toPx(), size.height)
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
+                        topLeft = Offset(0f, size.height - fade),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+            .verticalScroll(scroll),
+    ) {
+        FunctionList(
+            state = state,
+            colors = colors,
+            formatter = formatter,
+            onActivate = { haptics.tap(); viewModel.onActivate(it); onEdit() },
+            onCursor = { index, position ->
+                haptics.tick()
+                viewModel.onActivate(index)
+                viewModel.onCursorMoved(position)
+                onEdit()
+            },
+            onRemove = { haptics.heavy(); viewModel.onRemove(it) },
+            editing = editing,
+        )
+        if (showParameters) {
+            val parameters = remember { BringIntoViewRequester() }
+            Box(Modifier.fillMaxWidth().bringIntoViewRequester(parameters)) {
+                if (revealParameters) LaunchedEffect(parameters) {
+                    parameters.bringIntoView()
+                    onParametersRevealed()
+                }
+                ParameterSliders(
+                    state = state,
+                    formatter = formatter,
+                    onInsert = { haptics.tap(); viewModel.onInsertParameter(it); onEdit() },
+                    onChange = viewModel::onParameter,
+                    onTick = haptics::tick,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -344,6 +459,7 @@ private fun GraphKeypadPane(
     bottomInset: androidx.compose.ui.unit.Dp,
     nextParameter: Char?,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     MainKeypad(
         decimal = formatter.decimal,
@@ -361,6 +477,7 @@ private fun GraphKeypadPane(
         bottomInset = bottomInset,
         variable = true,
         nextParameter = nextParameter,
+        compactGraphRows = compact,
         modifier = modifier,
     )
 }
@@ -376,9 +493,12 @@ private fun GraphKeypadBar(
     canAdd: Boolean,
     onMore: () -> Unit,
     onAdd: () -> Unit,
+    editing: Boolean = true,
+    onToggleKeypad: (() -> Unit)? = null,
 ) {
     val step by animateFloatAsState(if (resize != null) 1f else 0f, if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium), label = "step")
-    Box(handle.fillMaxWidth().height(GraphBarHeight)) {
+    BoxWithConstraints(handle.fillMaxWidth().height(GraphBarHeight)) {
+        val compactAdd = maxWidth < with(LocalDensity.current) { 360.sp.toDp() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.matchParentSize().padding(horizontal = 12.dp).graphicsLayer {
@@ -387,16 +507,32 @@ private fun GraphKeypadBar(
                 scaleY = 1f - 0.08f * step
             },
         ) {
-            LayerSwitch(layer) { haptics.tap(); onLayer(it) }
+            if (onToggleKeypad != null) {
+                IconButton(onClick = { haptics.tap(); onToggleKeypad() }) {
+                    Icon(
+                        if (editing) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard,
+                        contentDescription = stringResource(if (editing) Res.string.hide_keypad else Res.string.show_keypad),
+                    )
+                }
+            }
+            if (editing) LayerSwitch(layer) { haptics.tap(); onLayer(it) }
             IconButton(onClick = { haptics.tap(); onMore() }) {
                 Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(Res.string.graph_more))
             }
             Spacer(Modifier.weight(1f))
             if (canAdd) {
-                TextButton(onClick = { haptics.tap(); onAdd() }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(Res.string.graph_add))
+                val add = { haptics.tap(); onAdd() }
+                val label = stringResource(Res.string.graph_add)
+                if (compactAdd) {
+                    IconButton(onClick = add) {
+                        Icon(Icons.Rounded.Add, contentDescription = label)
+                    }
+                } else {
+                    TextButton(onClick = add) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, maxLines = 1)
+                    }
                 }
             }
         }

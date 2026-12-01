@@ -236,25 +236,47 @@ fun MainKeypad(
     flicks: Map<String, CustomFlick?> = emptyMap(),
     /** Where a chosen flick that types text sends it. */
     onInsertText: (String) -> Unit = {},
+    coachKey: Key? = null,
+    compactGraphRows: Boolean = false,
 ) {
-    val rows = keypadRows(decimal, rpn, variable, nextParameter, stringResource(Res.string.key_undo), stringResource(Res.string.key_redo)).withFlicks(flicks)
+    val defaultRows = keypadRows(decimal, rpn, variable, nextParameter, stringResource(Res.string.key_undo), stringResource(Res.string.key_redo)).withFlicks(flicks)
+    val compact = variable && compactGraphRows
+    val rows = if (compact) defaultRows.drop(1).mapIndexed { i, row -> row + defaultRows.first()[i] } else defaultRows
     val reduceMotion = LocalReduceMotion.current
     BoxWithConstraints(modifier) {
+    val gap = when {
+        !compact -> KeyGap
+        maxWidth < 272.dp -> 2.dp
+        else -> 4.dp
+    }
     // Labels follow the keys' size, so a keypad dragged short or tall keeps its proportions.
     val memoryRow = if (onMemory != null) MemoryRowExtra else 0.dp
-    val rowHeight = (maxHeight - KeyGap * 7 - bottomInset - memoryRow) / 5
+    val rowHeight = (maxHeight - gap * (rows.size + 2) - bottomInset - memoryRow) / rows.size
     val density = LocalDensity.current
     // Gentler than the keys themselves: text follows about 60% of the change.
     val scale = (0.4f + 0.6f * (rowHeight / 82.dp)).coerceIn(0.68f, 1.12f)
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale)) {
+    val maximumFaceScale = with(density) { (rowHeight - 14.dp).value / 46.sp.toDp().value }
+    val fontScale = density.fontScale * minOf(scale, maximumFaceScale).coerceAtLeast(0.45f)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+    val hintsThatFit = with(LocalDensity.current) {
+        val face = 38.sp.toDp()
+        val hint = 14.sp.toDp()
+        when {
+            hints == FlickHints.NONE -> FlickHints.NONE
+            rowHeight >= maxOf(60.dp, face + hint * 2.2f + 3.dp) -> hints
+            hints == FlickHints.HALF && rowHeight >= maxOf(44.dp, face + hint * 2f) -> FlickHints.HALF
+            rowHeight >= maxOf(44.dp, face + 12.dp) -> FlickHints.DOTS
+            else -> FlickHints.NONE
+        }
+    }
     Column(
-        verticalArrangement = Arrangement.spacedBy(KeyGap),
-        modifier = Modifier.fillMaxSize().padding(start = KeyGap * 2, end = KeyGap * 2, top = KeyGap, bottom = KeyGap * 2 + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(gap),
+        modifier = Modifier.fillMaxSize().padding(start = gap * 2, end = gap * 2, top = gap, bottom = gap * 2 + bottomInset),
     ) {
         if (onMemory != null) MemoryRow(memoryFull, canStore, haptics, onMemory, Modifier.fillMaxWidth().height(MemoryRowHeight))
         rows.forEachIndexed { r, row ->
             var pressedIndex by remember { mutableIntStateOf(-1) }
-            Row(horizontalArrangement = Arrangement.spacedBy(KeyGap), modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.weight(1f).fillMaxWidth()) {
                 row.forEachIndexed { c, spec ->
                     // The pressed key widens and its row-mates make room, then everything springs back.
                     val weight by animateFloatAsState(
@@ -275,12 +297,7 @@ fun MainKeypad(
                         flipDelay = r * 35L + c * 25L,
                         // Names need a roomy key; shorter ones (the graph's) fall back to dots, and
                         // the shortest show nothing. The flicks always work.
-                        hints = when {
-                            rowHeight >= 60.dp -> hints
-                            hints == FlickHints.HALF && rowHeight >= 44.dp -> FlickHints.HALF
-                            hints != FlickHints.NONE && rowHeight >= 44.dp -> FlickHints.DOTS
-                            else -> FlickHints.NONE
-                        },
+                        hints = hintsThatFit,
                         onKey = onKey,
                         onFunctionKey = onFunctionKey,
                         onClearAll = onClearAll,
@@ -288,6 +305,7 @@ fun MainKeypad(
                         modifier = Modifier.weight(weight).fillMaxHeight(),
                         inert = inert,
                         onInsertText = onInsertText,
+                        highlighted = spec.key == coachKey,
                     )
                 }
             }
@@ -359,6 +377,7 @@ private fun KeypadKey(
     modifier: Modifier,
     inert: Set<Key> = emptySet(),
     onInsertText: (String) -> Unit = {},
+    highlighted: Boolean = false,
 ) {
     val fire: (Alt) -> Unit = { alt -> if (alt.insert != null) onInsertText(alt.insert) else onFunctionKey(alt.key) }
     val wantsLayer = functionLayer && spec.flips && spec.up != null
@@ -367,9 +386,14 @@ private fun KeypadKey(
     var onLayer by remember { mutableStateOf(wantsLayer) }
     val reduceMotion = LocalReduceMotion.current
     LaunchedEffect(wantsLayer) {
-        if (onLayer == wantsLayer) return@LaunchedEffect
+        // A flip back before the animation finished leaves the key mid-turn; always land flat first.
+        if (onLayer == wantsLayer) {
+            if (rotation.value != 0f) rotation.snapTo(0f)
+            return@LaunchedEffect
+        }
         if (reduceMotion) {
             onLayer = wantsLayer
+            if (rotation.value != 0f) rotation.snapTo(0f)
             return@LaunchedEffect
         }
         delay(flipDelay)
@@ -386,7 +410,8 @@ private fun KeypadKey(
     val description = if (onLayer) {
         up?.accessibleLabel() ?: spec.label
     } else {
-        spec.description?.let { stringResource(it) } ?: spec.label
+        spec.description?.let { stringResource(it) }
+            ?: spec.label.ifEmpty { if (spec.blank) stringResource(Res.string.gesture_help_title) else "" }
     }
     KeyCell(
         container = container,
@@ -411,6 +436,8 @@ private fun KeypadKey(
         hints = if (onLayer) FlickHints.NONE else hints,
         onLongClick = if (isDelete) ({ haptics.heavy(); onClearAll() }) else null,
         onPressedChange = onPressedChange,
+        primaryEnabled = if (onLayer) up?.isInert(inert) == false else !spec.blank,
+        highlighted = highlighted,
         modifier = modifier,
     ) {
         Box(
@@ -423,7 +450,7 @@ private fun KeypadKey(
             when {
                 onLayer -> BoxWithConstraints(contentAlignment = Alignment.Center) {
                     // Short keys (the graph's) have no room for the second line; its flick still works.
-                    val roomy = maxHeight >= 48.dp
+                    val roomy = maxHeight >= with(LocalDensity.current) { 48.sp.toDp() }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val upAlpha by animateFloatAsState(if (up?.isInert(inert) != false) 0.35f else 1f, label = "upAlpha")
                         val downAlpha by animateFloatAsState(if (spec.down?.isInert(inert) == true) 0.25f else 0.6f, label = "downAlpha")

@@ -54,7 +54,13 @@ internal fun Modifier.keypadResize(
     val currentHistory by rememberUpdatedState(historyOpen)
     val currentDone by rememberUpdatedState(onDone)
     val currentDefault by rememberUpdatedState(defaultRow)
-    return keypadResizeGesture({ currentRow }, { currentLimits }, { currentFull }, { currentHistory }, reveal, onPulling, onRow, onTick, { currentDone(it) }, onHistory, reduceMotion = { reduceMotion }, defaultRow = { currentDefault }, onArmed = onArmed, onProgress = onProgress)
+    val currentPulling by rememberUpdatedState(onPulling)
+    val currentOnRow by rememberUpdatedState(onRow)
+    val currentTick by rememberUpdatedState(onTick)
+    val currentOnHistory by rememberUpdatedState(onHistory)
+    val currentArmed by rememberUpdatedState(onArmed)
+    val currentProgress by rememberUpdatedState(onProgress)
+    return keypadResizeGesture({ currentRow }, { currentLimits }, { currentFull }, { currentHistory }, reveal, { currentPulling(it) }, { currentOnRow(it) }, { currentTick() }, { currentDone(it) }, { currentOnHistory(it) }, reduceMotion = { reduceMotion }, defaultRow = { currentDefault }, onArmed = { currentArmed(it) }, onProgress = { currentProgress(it) })
 }
 
 private fun Modifier.keypadResizeGesture(
@@ -168,7 +174,11 @@ private fun Modifier.keypadResizeGesture(
         val cancel: () -> Unit = {
             onPulling(false)
             onArmed(false)
-            launch { reveal.animateTo(if (historyOpen()) 0f else 1f) }
+            onRow(null)
+            launch {
+                val target = if (historyOpen()) 0f else 1f
+                if (reduceMotion()) reveal.snapTo(target) else reveal.animateTo(target)
+            }
         }
         detectVerticalDragGestures(
             onDragStart = { start() },
@@ -183,7 +193,14 @@ private fun Modifier.keypadResizeGesture(
  * Two fingers anywhere: swipe down for history, up to bring the keypad back. Watched before the
  * keys and the tape see it, and taken from them once the fingers move, so nothing gets typed.
  */
-internal fun Modifier.twoFingerHistory(historyOpen: () -> Boolean, onHistory: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+@Composable
+internal fun Modifier.twoFingerHistory(historyOpen: () -> Boolean, onHistory: (Boolean) -> Unit): Modifier {
+    val currentHistoryOpen by rememberUpdatedState(historyOpen)
+    val currentOnHistory by rememberUpdatedState(onHistory)
+    return twoFingerHistoryGesture({ currentHistoryOpen() }) { currentOnHistory(it) }
+}
+
+private fun Modifier.twoFingerHistoryGesture(historyOpen: () -> Boolean, onHistory: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
     val threshold = 48.dp.toPx()
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

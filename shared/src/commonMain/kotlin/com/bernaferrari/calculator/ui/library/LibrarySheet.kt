@@ -43,7 +43,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.AnnotatedString
+import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -160,10 +163,13 @@ fun LibrarySheet(
 ) {
     var tab by remember { mutableStateOf(initialTab) }
     val take: (String) -> Unit = { haptics.tap(); onInsert(it); onDismiss() }
+    val reduceMotion = LocalReduceMotion.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
             Tabs(tab, tabs) { haptics.tap(); tab = it }
-            AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab", modifier = Modifier.weight(1f)) { current ->
+            AnimatedContent(tab, transitionSpec = {
+                if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn() togetherWith fadeOut()
+            }, label = "tab", modifier = Modifier.weight(1f)) { current ->
                 when (current) {
                     LibraryTab.MORE -> MoreTab(take, moreContent)
                     LibraryTab.CONSTANTS -> ConstantsTab(formatter) {
@@ -332,7 +338,7 @@ private fun MemoryTab(
                 val label = m.label
                 ListItem(
                     overlineContent = { Text(label ?: "M${i + 1}") },
-                    leadingContent = { Symbol(label?.take(1)?.uppercase() ?: "M${i + 1}") },
+                    leadingContent = { Symbol(label?.trim()?.takeIf { it.isNotEmpty() }?.take(1)?.uppercase() ?: "M${i + 1}") },
                     trailingContent = {
                         Row {
                             IconButton(onClick = { renaming = i }) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(Res.string.library_rename)) }

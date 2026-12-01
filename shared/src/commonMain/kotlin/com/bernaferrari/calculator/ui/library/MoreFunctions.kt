@@ -59,7 +59,7 @@ private val GROUPS: List<Pair<StringResource, List<More>>> = listOf(
         More("sec") { 1 / cos(it) }, More("csc") { 1 / sin(it) }, More("cot") { 1 / tan(it) },
     ),
     Res.string.library_more_rounding to listOf(
-        More("floor") { floor(it) }, More("ceil") { ceil(it) }, More("round") { floor(it + 0.5) },
+        More("floor") { floor(it) }, More("ceil") { ceil(it) }, More("round") { if (it < 0) -floor(-it + 0.5) else floor(it + 0.5) },
         More("sgn") { sign(it) }, More("abs") { abs(it) },
     ),
     Res.string.library_more_logarithms to listOf(

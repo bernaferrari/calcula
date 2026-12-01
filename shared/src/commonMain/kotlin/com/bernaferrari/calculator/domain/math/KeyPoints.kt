@@ -18,12 +18,13 @@ object KeyPoints {
     private const val SAMPLES = 480
 
     fun of(f: Plot, xMin: Double, xMax: Double): List<KeyPoint> {
+        if (!xMin.isFinite() || !xMax.isFinite() || xMin >= xMax) return emptyList()
         val step = (xMax - xMin) / SAMPLES
         val xs = DoubleArray(SAMPLES + 1) { xMin + it * step }
         val ys = DoubleArray(SAMPLES + 1) { f.at(xs[it]) }
         val scale = scale(ys)
         val points = mutableListOf<KeyPoint>()
-        roots(f, xs, ys, scale).mapTo(points) { KeyPoint(it, 0.0, KeyPoint.Kind.ROOT) }
+        roots(f, xs, ys).mapTo(points) { KeyPoint(it, 0.0, KeyPoint.Kind.ROOT) }
         for (i in 1 until SAMPLES) {
             val a = ys[i - 1]
             val b = ys[i]
@@ -37,31 +38,30 @@ object KeyPoints {
                 val y = f.at(x)
                 // A spike towards an asymptote turns too; real turns stay within reach of the view.
                 if (y.isFinite() && abs(y) < scale * 1e3) {
-                    points += KeyPoint(x, clean(y, scale), if (max) KeyPoint.Kind.MAXIMUM else KeyPoint.Kind.MINIMUM)
+                    points += KeyPoint(x, y, if (max) KeyPoint.Kind.MAXIMUM else KeyPoint.Kind.MINIMUM)
                 }
             }
         }
         if (0.0 in xMin..xMax) {
             val y = f.at(0.0)
-            if (y.isFinite()) points += KeyPoint(0.0, clean(y, scale), KeyPoint.Kind.Y_INTERCEPT)
+            if (y.isFinite()) points += KeyPoint(0.0, y, KeyPoint.Kind.Y_INTERCEPT)
         }
         return dedupe(points, step)
     }
 
     /** Where [f] and [g] meet: the roots of their difference. */
     fun intersections(f: Plot, g: Plot, xMin: Double, xMax: Double): List<KeyPoint> {
+        if (!xMin.isFinite() || !xMax.isFinite() || xMin >= xMax) return emptyList()
         val d = Plot { x -> f.at(x) - g.at(x) }
         val step = (xMax - xMin) / SAMPLES
         val xs = DoubleArray(SAMPLES + 1) { xMin + it * step }
         val ys = DoubleArray(SAMPLES + 1) { d.at(xs[it]) }
-        val fs = DoubleArray(SAMPLES + 1) { f.at(xs[it]) }
-        val scale = scale(fs)
-        return dedupe(roots(d, xs, ys, scale(ys)).map { x -> KeyPoint(x, clean(f.at(x), scale), KeyPoint.Kind.INTERSECTION) }, step)
+        return dedupe(roots(d, xs, ys).map { x -> KeyPoint(x, f.at(x), KeyPoint.Kind.INTERSECTION) }, step)
     }
 
-    private fun roots(f: Plot, xs: DoubleArray, ys: DoubleArray, scale: Double): List<Double> {
+    private fun roots(f: Plot, xs: DoubleArray, ys: DoubleArray): List<Double> {
         val roots = mutableListOf<Double>()
-        for (i in 0 until xs.lastIndex) {
+        brackets@ for (i in 0 until xs.lastIndex) {
             val a = ys[i]
             val b = ys[i + 1]
             if (!a.isFinite() || !b.isFinite()) continue
@@ -70,25 +70,36 @@ object KeyPoints {
             var lo = xs[i]
             var hi = xs[i + 1]
             var flo = a
-            repeat(60) {
+            for (iter in 0 until 60) {
                 val mid = (lo + hi) / 2
                 val fm = f.at(mid)
+                if (fm == 0.0) { lo = mid; hi = mid; break }
+                if (!fm.isFinite()) continue@brackets
                 if ((fm > 0) == (flo > 0)) { lo = mid; flo = fm } else hi = mid
             }
             val x = (lo + hi) / 2
-            val y = f.at(x)
-            if (y.isFinite() && abs(y) < scale * 1e-6) roots += x
+            if (isNearZero(f, x, xs[i + 1] - xs[i], 1e-6)) roots += x
         }
         // Even-multiplicity roots touch zero without changing sign.
         for (i in 1 until xs.lastIndex) {
             val a = abs(ys[i - 1]); val b = abs(ys[i]); val c = abs(ys[i + 1])
             if (!a.isFinite() || !b.isFinite() || !c.isFinite() || b > a || b > c || (b == a && b == c)) continue
             val x = turn(Plot { abs(f.at(it)) }, xs[i - 1], xs[i + 1], max = false)
-            val y = f.at(x)
-            if (y.isFinite() && abs(y) < scale * 1e-12) roots += x
+            if (isNearZero(f, x, xs[i + 1] - xs[i], 1e-12)) roots += x
         }
         if (ys.last() == 0.0) roots += xs.last()
         return roots
+    }
+
+    /** Test the residual against nearby samples. Distant large values can make an entire valley
+     * look close to zero, even when the function stays well away from the axis there. */
+    private fun isNearZero(f: Plot, x: Double, step: Double, tolerance: Double): Boolean {
+        val residual = abs(f.at(x))
+        if (residual == 0.0) return true
+        val radius = step / 16
+        val before = abs(f.at(x - radius))
+        val after = abs(f.at(x + radius))
+        return before.isFinite() && after.isFinite() && residual < max(before, after) * tolerance
     }
 
     /** Golden-section search for the top (or bottom) of a turn between [a] and [b]. */
@@ -113,9 +124,6 @@ object KeyPoints {
         return max(m, 1e-12)
     }
 
-    /** Rounding noise around zero reads as zero: sin(π) is 0, not 1.2E−16. */
-    private fun clean(y: Double, scale: Double) = if (abs(y) < scale * 1e-9) 0.0 else y
-
     private fun dedupe(points: List<KeyPoint>, step: Double): List<KeyPoint> {
         val kept = mutableListOf<KeyPoint>()
         for (p in points.sortedBy { it.kind.ordinal }) {
@@ -137,14 +145,14 @@ object Exact {
         val v = abs(value)
         for (q in 1..12) {
             val p = kotlin.math.round(v / kotlin.math.PI * q).toLong()
-            if (p > 0 && gcd(p, q.toLong()) == 1L && abs(v - p * kotlin.math.PI / q) < tolerance * max(1.0, v)) {
+            if (p in 1L..1_000L && gcd(p, q.toLong()) == 1L && abs(v - p * kotlin.math.PI / q) < tolerance * max(1.0, v)) {
                 val top = if (p == 1L) "π" else "${p}π"
                 return sign + if (q == 1) top else "$top/$q"
             }
         }
         for (q in 2..12) {
             val p = kotlin.math.round(v * q).toLong()
-            if (p > 0 && gcd(p, q.toLong()) == 1L && abs(v - p.toDouble() / q) < tolerance * max(1.0, v)) return "$sign$p/$q"
+            if (p in 1L..1_000L && gcd(p, q.toLong()) == 1L && abs(v - p.toDouble() / q) < tolerance * max(1.0, v)) return "$sign$p/$q"
         }
         return null
     }

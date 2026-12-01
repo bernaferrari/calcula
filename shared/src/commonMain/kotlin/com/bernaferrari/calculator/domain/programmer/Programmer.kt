@@ -24,7 +24,25 @@ enum class ProgError { DIVIDE_BY_ZERO, SYNTAX }
 
 /** One line of the programmer's tape: `FF + 1 = 100`, in the base and word it was worked out in. */
 @Serializable
-data class ProgEntry(val tokens: List<String>, val base: Base, val word: WordSize, val value: Long)
+data class ProgEntry(val tokens: List<String>, val base: Base, val word: WordSize, val value: Long, val signed: Boolean? = null) {
+    // Older rows predate the mode flag. An unsigned-only result or a high decimal literal
+    // identifies those rows; ambiguous bit patterns use the original signed default.
+    fun wasSigned(): Boolean {
+        signed?.let { return it }
+        val original = ProgState(tokens = tokens, base = base, word = word)
+        val signedMatches = Programmer.value(original) == value
+        val unsignedMatches = Programmer.value(original.copy(signed = false)) == value
+        if (signedMatches != unsignedMatches) return signedMatches
+        return base != Base.DEC || tokens.withIndex().none { (i, token) ->
+            tokens.getOrNull(i - 1) != "−u" && (Programmer.parse(token, base, word) ?: 0) < 0
+        }
+    }
+
+    fun recallInto(state: ProgState): ProgState {
+        val widened = if (wasSigned() || word.bits == 64) value else value and ((1L shl word.bits) - 1)
+        return Programmer.withValue(state, widened)
+    }
+}
 
 /**
  * An expression as tokens: numbers (digits in [base]) and operators. Simpler than the main
@@ -134,7 +152,7 @@ object Programmer {
     fun withSigned(state: ProgState, signed: Boolean): ProgState = state.copy(
         signed = signed,
         tokens = inBase(state.tokens, state.base, state.base, state.word, signed),
-        expression = state.expression?.let { inBase(it, state.base, state.base, state.word, signed) },
+        expression = state.expression.takeIf { signed == state.signed },
         error = null,
     )
 
@@ -212,7 +230,7 @@ object Programmer {
 
     /** The number in [base]: decimal signed (or not, when asked), the raw bits in the others. */
     fun format(value: Long, base: Base, word: WordSize, signed: Boolean = true): String {
-        if (base == Base.DEC && signed) return value.toString()
+        if (base == Base.DEC && signed) return wrap(value, word).toString()
         val mask = if (word.bits == 64) -1L else (1L shl word.bits) - 1
         return (value and mask).toULong().toString(base.radix).uppercase()
     }
@@ -294,7 +312,10 @@ object Programmer {
                         else -> w((unsigned(v) shr count).toLong())
                     }
                     // Rotations wrap around the word: what leaves one end comes back at the other.
-                    else -> rotate(v, if (op == "ROL") n else -n)
+                    else -> {
+                        val by = if (signed) n else (unsigned(n) % word.bits.toULong()).toLong()
+                        rotate(v, if (op == "ROL") by else if (by == Long.MIN_VALUE) 0L else -by)
+                    }
                 }
             }
             return v
@@ -322,7 +343,7 @@ object Programmer {
                 val op = tokens[pos++]
                 val r = unary()
                 if (op != "×" && r == 0L) throw Fail(ProgError.DIVIDE_BY_ZERO)
-                v = w(when (op) { "×" -> v * r; "÷" -> if (signed) v / r else unsigned(v).div(unsigned(r)).toLong(); else -> if (signed) v % r else unsigned(v).rem(unsigned(r)).toLong() })
+                v = w(when (op) { "×" -> v * r; "÷" -> if (signed) { if (word == WordSize.QWORD && v == Long.MIN_VALUE && r == -1L) Long.MIN_VALUE else v / r } else unsigned(v).div(unsigned(r)).toLong(); else -> if (signed) { if (word == WordSize.QWORD && v == Long.MIN_VALUE && r == -1L) 0L else v % r } else unsigned(v).rem(unsigned(r)).toLong() })
             }
             return v
         }

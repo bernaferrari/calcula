@@ -112,7 +112,7 @@ internal fun RpnEntry(
         if (x == null) {
             Text("0", style = entryStyle(maxFontSize, GoogleSansFlex), color = colors.onSurfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth())
         } else {
-            val formatted = remember(x) { formatter.format(x, 0, null, breakable = true) }
+            val formatted = remember(x, formatter) { formatter.format(x, 0, null, breakable = true) }
             ExpressionText(
                 text = formatted.text,
                 cursor = if (state.entering) formatted.text.length else null,
@@ -148,7 +148,8 @@ internal fun AngleChip(unit: AngleUnit, onToggle: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.semantics { contentDescription = description },
     ) {
-        AnimatedContent(unit, transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) }, label = "angle") {
+        val reduceMotion = LocalReduceMotion.current
+        AnimatedContent(unit, transitionSpec = { if (reduceMotion) fadeIn() togetherWith fadeOut() else (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) }, label = "angle") {
             Text(
                 stringResource(if (it == AngleUnit.DEGREES) Res.string.angle_degrees else Res.string.angle_radians),
                 style = MaterialTheme.typography.labelLarge,

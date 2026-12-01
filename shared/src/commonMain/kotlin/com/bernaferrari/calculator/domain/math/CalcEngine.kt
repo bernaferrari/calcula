@@ -31,9 +31,12 @@ internal class DomainNeedsPrecision : Exception()
 object CalcEngine {
     internal val MC = MathContext(40, RoundingMode.HALF_EVEN)
     internal const val MAX_REFINEMENT_DIGITS = 4_096
+    // Explicit evaluations run off the UI thread and need room for a cold start on slower devices.
+    internal const val EVALUATION_BUDGET_MILLIS = 2_000L
 
     private val HUNDRED = Decimal(100)
     private val LIMIT = Decimal.ONE.scaleByPowerOfTen(10_000)
+    private val UNDERFLOW = Decimal.ONE.scaleByPowerOfTen(-10_000)
 
     fun evaluate(
         expression: String,
@@ -48,9 +51,10 @@ object CalcEngine {
         answer: Value? = null,
         checkCancelled: () -> Unit = {},
         displaySettled: ((Value) -> Boolean)? = null,
-        timeBudgetMillis: Long = 600,
+        timeBudgetMillis: Long = EVALUATION_BUDGET_MILLIS,
         requestedDigits: Int? = null,
         startingDigits: Int? = null,
+        additionalAnswers: List<Value> = emptyList(),
         functions: List<UserFunction> = emptyList(),
     ): Value {
         val started = TimeSource.Monotonic.markNow()
@@ -59,12 +63,15 @@ object CalcEngine {
             if (started.elapsedNow() >= timeBudgetMillis.milliseconds) throw CalcException(CalcError.TIME_LIMIT)
         }
         checkpoint()
-        val tokens = Tokenizer.tokenize(expression, answer?.let { Token.Num(it.v, it.error, it.symbolic, it.tree) }, functions)
+        fun Value.token(includeTree: Boolean) = Token.Num(v, error, symbolic, tree.takeIf { includeTree })
+        fun tokens(includeTree: Boolean) = Tokenizer.tokenize(expression, answer?.token(includeTree), functions,
+            additionalAnswers.map { it.token(includeTree) })
+        val tokens = tokens(true)
         if (tokens.isEmpty()) throw CalcException(CalcError.SYNTAX)
         val parsed = ExpressionParser(tokens, angleUnit, allowVariables = false, checkCancelled = checkpoint).parseAll()
         val retained = parsed.takeIf { it.fitsBudget() }
-        val tree = if (retained != null || answer?.tree == null) parsed else
-            ExpressionParser(Tokenizer.tokenize(expression, Token.Num(answer.v, answer.error, answer.symbolic), functions), angleUnit, checkCancelled = checkpoint).parseAll()
+        val tree = if (retained != null || (answer?.tree == null && additionalAnswers.none { it.tree != null })) parsed else
+            ExpressionParser(tokens(false), angleUnit, checkCancelled = checkpoint).parseAll()
         val constants = DecimalConstants(checkpoint)
         val passes = if (requestedDigits == null) {
             sequenceOf(MC.precision, 80, 160)
@@ -104,6 +111,10 @@ object CalcEngine {
         }
         val result = last ?: throw CalcException(CalcError.PRECISION_LIMIT)
         if (result.v.abs() > LIMIT) throw CalcException(CalcError.OVERFLOW)
+        val mag = result.displayValue.abs()
+        if (mag.signum() != 0 && mag < UNDERFLOW) {
+            return underflow().copy(tree = retained ?: tree.takeIf { it.fitsBudget() })
+        }
         return result.copy(tree = retained ?: tree.takeIf { it.fitsBudget() })
     }
 

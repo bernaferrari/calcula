@@ -37,6 +37,19 @@ class KeyPointsTest {
         assertTrue(of("tan(x)", -5.0, 5.0).filter { it.kind == Kind.ROOT }.all { abs(it.x / PI - kotlin.math.round(it.x / PI)) < 1e-6 })
     }
 
+    @Test fun distantLargeValuesDoNotTurnPositiveValleysIntoRoots() {
+        val points = of("x^16+1", -2 * PI, 2 * PI)
+        assertTrue(points.none { it.kind == Kind.ROOT }, "$points")
+        points.has(Kind.Y_INTERCEPT, 0.0, 1.0)
+        assertTrue(of("10000000000000×x²+1", -2 * PI, 2 * PI).none { it.kind == Kind.ROOT })
+        val near = KeyPoints.intersections(Plot.compile("x²+0.000000001")!!, Plot.compile("0")!!, -5.0, 5.0)
+        assertTrue(near.isEmpty(), "$near")
+    }
+
+    @Test fun offGridTangentStillHasARoot() {
+        of("(x−0.1234)²", -5.0, 5.0).has(Kind.ROOT, 0.1234, 0.0)
+    }
+
     @Test fun intersections() {
         val meets = KeyPoints.intersections(Plot.compile("x²")!!, Plot.compile("x+2")!!, -5.0, 5.0)
         meets.has(Kind.INTERSECTION, -1.0, 1.0)

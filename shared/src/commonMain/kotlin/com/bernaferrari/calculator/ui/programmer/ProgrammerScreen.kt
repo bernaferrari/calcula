@@ -3,6 +3,10 @@ package com.bernaferrari.calculator.ui.programmer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.key.key
@@ -102,6 +106,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -170,6 +175,20 @@ fun ProgrammerScreen(
         }
     }
 
+    var editingBits by rememberSaveable { mutableStateOf(false) }
+    if (editingBits) {
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        androidx.compose.ui.backhandler.BackHandler { editingBits = false }
+        val readout = Programmer.group(Programmer.format(value ?: 0L, state.base, state.word, state.signed), state.base)
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            BitEditor(value ?: 0L, state.word, "${state.base.name}  $readout", onBack = { editingBits = false }) {
+                haptics.tick()
+                viewModel.onFlipBit(it)
+            }
+        }
+        return
+    }
+
     // A hardware keyboard types too (tablets, the web): digits, a–f, operators, Enter, Backspace, Esc.
     val keyFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
@@ -178,6 +197,14 @@ fun ProgrammerScreen(
         .focusable()
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) {
+                // Ctrl/Cmd+C copies the answer; everything else modified (Cmd+W, Ctrl+D, …) stays with the system.
+                if ((event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed && !event.isShiftPressed && event.key == Key.C) {
+                    value?.let { copy(Programmer.format(it, state.base, state.word, state.signed)) }
+                    return@onPreviewKeyEvent true
+                }
+                return@onPreviewKeyEvent false
+            }
             val key = keyboardKey(event)
             if (key != null) { haptics.tap(); viewModel.onKey(key) }
             key != null
@@ -217,7 +244,7 @@ fun ProgrammerScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(0.5f).fillMaxHeight().padding(bottom = bottomInset)) {
                         ProgrammerHeader(state, haptics, viewModel, onNavigateBack)
-                        ProgrammerReadout(state, tape, prefs, haptics, viewModel, copy, workingScroll, Modifier.weight(1f).fillMaxWidth())
+                        ProgrammerReadout(state, tape, prefs, haptics, viewModel, copy, workingScroll, { editingBits = true }, Modifier.weight(1f).fillMaxWidth())
                         ProgrammerUtilityRow(state, value, prefs, haptics, viewModel, copy, Modifier)
                     }
                     ProgrammerKeypad(state.base, haptics, viewModel::onKey, Modifier.weight(0.5f).fillMaxHeight().statusBarsPadding().padding(top = 8.dp, bottom = bottomInset + 8.dp), prefs.reduceMotion)
@@ -226,7 +253,7 @@ fun ProgrammerScreen(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
                         ProgrammerHeader(state, haptics, viewModel, onNavigateBack)
-                        ProgrammerReadout(state, tape, prefs, haptics, viewModel, copy, workingScroll, Modifier.weight(1f).fillMaxWidth())
+                        ProgrammerReadout(state, tape, prefs, haptics, viewModel, copy, workingScroll, { editingBits = true }, Modifier.weight(1f).fillMaxWidth())
                         ProgrammerUtilityRow(state, value, prefs, haptics, viewModel, copy, resize)
                         ProgrammerKeypad(state.base, haptics, viewModel::onKey, Modifier.fillMaxWidth().height(keypadHeight + bottomInset).padding(bottom = bottomInset), prefs.reduceMotion)
                     }
@@ -245,12 +272,23 @@ private fun ProgrammerHeader(
     viewModel: ProgrammerViewModel,
     onNavigateBack: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding().padding(horizontal = 4.dp).height(56.dp).fillMaxWidth()) {
-        IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back)) }
-        // The bases live up here beside the word size, so the readout below keeps its room
-        // for the number and its bits.
-        BaseSelector(state.base, Modifier.weight(1f)) { haptics.tap(); viewModel.onBase(it) }
-        WordPicker(state.word, state.signed, onSigned = { haptics.tap(); viewModel.onSigned(it) }) { haptics.tap(); viewModel.onWord(it) }
+    val pickBase: (Base) -> Unit = { haptics.tap(); viewModel.onBase(it) }
+    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp)) {
+        val separateBases = maxWidth < with(LocalDensity.current) { 14.sp.toDp() * 15 + 140.dp }
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back))
+                }
+                if (separateBases) Spacer(Modifier.weight(1f))
+                else BaseSelector(state.base, Modifier.weight(1f), onSelect = pickBase)
+                WordPicker(state.word, state.signed, onSigned = { haptics.tap(); viewModel.onSigned(it) }) {
+                    haptics.tap()
+                    viewModel.onWord(it)
+                }
+            }
+            if (separateBases) BaseSelector(state.base, Modifier.fillMaxWidth(), onSelect = pickBase)
+        }
     }
 }
 
@@ -263,6 +301,7 @@ private fun ProgrammerReadout(
     viewModel: ProgrammerViewModel,
     copy: (String) -> Unit,
     workingScroll: androidx.compose.foundation.lazy.LazyListState,
+    onEditBits: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val value = Programmer.value(state)
@@ -291,7 +330,7 @@ private fun ProgrammerReadout(
                 val currentOffset = info.visibleItemsInfo.firstOrNull { it.key == "readout" }?.offset
                 val fadeHeight = currentOffset?.let { (it - top).toFloat().coerceIn(0f, 24.dp.toPx()) } ?: 24.dp.toPx()
                 if (clippedHistory && fadeHeight > 0f) drawRect(
-                    Brush.verticalGradient(0f to Color.Transparent, fadeHeight / size.height.coerceAtLeast(1f) to Color.Black),
+                    Brush.verticalGradient(0f to Color.Transparent, (fadeHeight / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) to Color.Black),
                     blendMode = BlendMode.DstIn,
                 )
             },
@@ -365,24 +404,25 @@ private fun ProgrammerReadout(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
                 if (prefs.programmerShowBits) {
-                    BitGrid(value ?: 0L, state.word, onCollapse = { haptics.heavy(); viewModel.onShowBits(false) }) {
-                        haptics.tick(); viewModel.onFlipBit(it)
-                    }
+                    BitGrid(value ?: 0L, state.word, onEdit = onEditBits)
                 }
             }
         }
         items(earlier.asReversed()) { entry ->
-            val shown = Programmer.inBase(entry.tokens, entry.base, state.base, entry.word, state.signed)
-            val answer = Programmer.group(Programmer.format(entry.value, state.base, entry.word, state.signed), state.base)
+            val signed = remember(entry) { entry.wasSigned() }
+            val answer = Programmer.group(Programmer.format(entry.value, entry.base, entry.word, signed), entry.base)
+            val mode = stringResource(if (signed) Res.string.programmer_signed else Res.string.programmer_unsigned)
+            val width = stringResource(Res.string.programmer_bits, entry.word.bits)
             Text(
                 buildAnnotatedString {
-                    append(Programmer.display(shown, state.base))
+                    append(Programmer.display(entry.tokens, entry.base))
                     append(" = ")
                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append(answer) }
+                    append("\n${entry.base.name} · $width · $mode")
                 },
                 style = mono.copy(fontSize = 18.sp),
                 color = muted,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()

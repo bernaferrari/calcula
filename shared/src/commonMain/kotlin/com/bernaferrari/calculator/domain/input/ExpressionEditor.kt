@@ -14,49 +14,60 @@ import com.bernaferrari.calculator.domain.model.AngleUnit
 data class Editor(
     val text: String = "",
     val cursor: Int = text.length,
-    internal val answer: AnswerOperand? = null,
+    internal val operands: List<AnswerOperand> = emptyList(),
     internal val savedExpression: String? = null,
 ) {
     val left: Char? get() = text.getOrNull(cursor - 1)
     val isEmpty: Boolean get() = text.isEmpty()
 
-    fun saveAnswer(): String? = answer?.let {
+    internal val answer get() = operands.firstOrNull()
+
+    fun saveAnswer(): String? = operands.takeIf { it.isNotEmpty() }?.joinToString("\n") { encode(it) }
+
+    private fun encode(it: AnswerOperand): String {
         val value = it.value.v
         val error = it.value.error?.let { radius -> "${radius.unscaled},${radius.scale()}" }.orEmpty()
         val stored = "${it.start}:${it.end}:$error:${value.scale()}:${value.unscaled}"
         val symbol = it.value.symbolic?.save().orEmpty()
         val tree = it.value.tree?.let(Expression::save)
-        if (tree != null) "$stored:$symbol:$tree" else if (symbol.isNotEmpty()) "$stored:$symbol" else stored
+        return if (tree != null) "$stored:$symbol:$tree" else if (symbol.isNotEmpty()) "$stored:$symbol" else stored
     }
 
     fun restoreAnswer(saved: String?): Editor {
-        val fields = saved?.split(':', limit = 7) ?: return this
-        if (fields.size < 5) return this
+        if (saved == null) return this
+        val restored = saved.lineSequence().take(256).mapNotNull(::decode).sortedBy { it.start }.toList()
+        if (restored.zipWithNext().any { (a, b) -> a.end > b.start }) return this
+        return copy(operands = restored)
+    }
+
+    private fun decode(saved: String): AnswerOperand? {
+        val fields = saved.split(':', limit = 7)
+        if (fields.size < 5) return null
         val (savedStart, savedEnd, savedError, savedScale, coefficient) = fields
-        val start = savedStart.toIntOrNull() ?: return this
-        val end = savedEnd.toIntOrNull() ?: return this
-        if (start !in 0 until end || end > text.length) return this
+        val start = savedStart.toIntOrNull() ?: return null
+        val end = savedEnd.toIntOrNull() ?: return null
+        if (start !in 0 until end || end > text.length) return null
         val error = when (savedError) {
             "", "false" -> null
             "true" -> Decimal.ZERO
             else -> {
                 val fields = savedError.split(',')
-                if (fields.size != 2) return this
-                val scale = fields[1].toIntOrNull() ?: return this
-                runCatching { Decimal.fromUnscaled(fields[0], scale) }.getOrNull()?.takeIf { it.signum() >= 0 } ?: return this
+                if (fields.size != 2) return null
+                val scale = fields[1].toIntOrNull() ?: return null
+                runCatching { Decimal.fromUnscaled(fields[0], scale) }.getOrNull()?.takeIf { it.signum() >= 0 } ?: return null
             }
         }
-        val scale = savedScale.toIntOrNull() ?: return this
-        val value = runCatching { Decimal.fromUnscaled(coefficient, scale) }.getOrNull() ?: return this
+        val scale = savedScale.toIntOrNull() ?: return null
+        val value = runCatching { Decimal.fromUnscaled(coefficient, scale) }.getOrNull() ?: return null
         val symbolic = fields.getOrNull(5)?.let(SymbolicNumber::restore)
-        return copy(answer = AnswerOperand(start, end, CalcEngine.Value(value, error = error, symbolic = symbolic,
-            tree = fields.getOrNull(6)?.let(Expression::restore))))
+        return AnswerOperand(start, end, CalcEngine.Value(value, error = error, symbolic = symbolic,
+            tree = fields.getOrNull(6)?.let(Expression::restore)))
     }
 
     internal fun evaluate(
         expression: String, angle: AngleUnit, checkCancelled: () -> Unit,
         displaySettled: ((CalcEngine.Value) -> Boolean)? = null,
-        timeBudgetMillis: Long = 600,
+        timeBudgetMillis: Long = CalcEngine.EVALUATION_BUDGET_MILLIS,
         functions: List<UserFunction> = emptyList(),
     ): CalcEngine.Value {
         if (expression == text) {
@@ -65,18 +76,28 @@ data class Editor(
                     CalcEngine.Value(Decimal.ZERO, tree = tree), checkCancelled, displaySettled, timeBudgetMillis, functions = functions)
             }
         }
-        val operand = answer
-        if (Tokenizer.BOUND_ANSWER in expression) throw CalcException(CalcError.SYNTAX)
-        val bound = if (operand == null) expression else
-            expression.replaceRange(operand.start, operand.end, Tokenizer.BOUND_ANSWER.toString())
-        return CalcEngine.evaluateValue(bound, angle, operand?.value, checkCancelled, displaySettled, timeBudgetMillis, functions = functions)
+        if (expression.any { it in Tokenizer.BOUND_ANSWER..Tokenizer.BOUND_LAST }) throw CalcException(CalcError.SYNTAX)
+        val bindings = operands
+        val bound = buildString {
+            var from = 0
+            bindings.forEachIndexed { index, operand ->
+                append(expression, from, operand.start)
+                append(Tokenizer.BOUND_ANSWER + index)
+                from = operand.end
+            }
+            append(expression, from, expression.length)
+        }
+        return CalcEngine.evaluateValue(bound, angle, answer?.value, checkCancelled, displaySettled, timeBudgetMillis,
+            additionalAnswers = operands.drop(1).map { it.value }, functions = functions)
     }
 
-    internal fun wrapAnswer(): Editor = Editor("($text)", answer = answer?.shift(1))
+    internal fun wrapAnswer(): Editor = Editor("($text)", operands = operands.map { it.shift(1) })
 
     companion object {
+        internal fun result(text: String, value: CalcEngine.Value) = Editor(text, operands = listOf(AnswerOperand(0, text.length, value)))
+
         /** Keep the unrounded value when an older tape row reaches the recipe storage budget. */
-        internal fun withoutTree(saved: String?): String? = saved?.split(':', limit = 7)?.take(6)?.joinToString(":")
+        internal fun withoutTree(saved: String?): String? = saved?.lines()?.joinToString("\n") { it.split(':', limit = 7).take(6).joinToString(":") }
     }
 }
 
@@ -129,13 +150,13 @@ object ExpressionEditor {
     fun insertOperator(e: Editor, op: Char): Editor {
         val left = e.left
         return when {
-            left == null || left == '(' || left in PREFIX_FUNCTIONS -> if (op == '−') insert(e, "−") else e
+            left == null || left == '(' || left == '=' || left in PREFIX_FUNCTIONS -> if (op == '−') insert(e, "−") else e
             left in OPERATORS -> {
                 // "5×" then "−" means a negative factor; any other operator replaces the previous one.
                 if (op == '−' && left in "×÷^") return insert(e, "−")
                 var start = e.cursor
                 while (start > 0 && e.text[start - 1] in OPERATORS) start--
-                if (start == 0 || e.text[start - 1] == '(') return e
+                if (start == 0 || e.text[start - 1] == '(' || e.text[start - 1] == '=' || e.text[start - 1] in PREFIX_FUNCTIONS) return e
                 replace(e, start, e.cursor, op.toString())
             }
             else -> insert(e, op.toString())
@@ -252,19 +273,19 @@ object ExpressionEditor {
 
     private fun replace(e: Editor, start: Int, end: Int, s: String): Editor {
         val text = e.text.replaceRange(start, end, s)
-        val answer = e.answer?.let {
+        val bindings = e.operands.mapNotNull {
             when {
                 end <= it.start -> it.shift(s.length - (end - start))
                 start >= it.end -> it
                 else -> null
             }
-        }?.takeIf {
+        }.filter {
             // Drop the binding when an adjacent edit joins the displayed number.
             val before = text.getOrNull(it.start - 1)
             val numberStart = it.start + if (text[it.start] == '−') 1 else 0
             (before == null || (!before.isDigit() && before != '.')) &&
                 Tokenizer.numberEnd(text, numberStart) == it.end
         }
-        return Editor(text, start + s.length, answer)
+        return Editor(text, start + s.length, bindings)
     }
 }

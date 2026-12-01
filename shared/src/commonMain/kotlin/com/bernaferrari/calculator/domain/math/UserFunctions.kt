@@ -36,8 +36,17 @@ object UserFunctions {
         val out = StringBuilder()
         var i = 0
         while (i < text.length) {
+            // Built-in calls are part of the language, never the start of a user function's name.
+            val builtin = Tokenizer.FUNCTIONS.firstOrNull { text.startsWith("$it(", i) }
+            if (builtin != null) {
+                out.append(builtin).append('(')
+                i += builtin.length + 1
+                continue
+            }
             val fn = functions.firstOrNull { f ->
-                text.startsWith(f.name + "(", i) && (i == 0 || text[i - 1] !in 'a'..'z')
+                // xtip(x) multiplies implicitly like xsin(x) does; a trailing letter of an ordinary
+                // word never opens a call.
+                text.startsWith(f.name + "(", i) && (i == 0 || text[i - 1] !in 'a'..'z' || text[i - 1] in "exyabcd")
             }
             if (fn == null) {
                 out.append(text[i]); i++; continue
