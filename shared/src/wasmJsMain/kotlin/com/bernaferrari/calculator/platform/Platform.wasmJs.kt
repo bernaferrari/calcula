@@ -78,16 +78,19 @@ private fun download(url: String, name: String): Unit =
 
 /** The browser's share sheet where there is one (phones), else the text goes to the clipboard. */
 private fun shareText(text: String): Unit =
-    js("{ if (navigator.share) { navigator.share({ text: text }).catch(() => {}); } else if (navigator.clipboard) { navigator.clipboard.writeText(text); } }")
+    js("{ if (navigator.share) { navigator.share({ text: text }).catch(() => {}); } else if (navigator.clipboard) { navigator.clipboard.writeText(text).catch(() => {}); } }")
 
 @Composable
-actual fun rememberTextSharer(): (text: String) -> Unit = remember { { text -> shareText(text) } }
+actual fun rememberTextSharer(): (text: String) -> Unit = remember { { text -> if (text.isNotBlank()) shareText(text) } }
 
 /** Browsers have no share sheet for files everywhere, so the image downloads. */
 @OptIn(ExperimentalEncodingApi::class)
 @Composable
 actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit = remember {
-    { png, fileName -> download("data:image/png;base64," + Base64.encode(png), fileName) }
+    { png, fileName ->
+        if (png.isEmpty()) return@remember
+        download("data:image/png;base64," + Base64.encode(png), fileName)
+    }
 }
 
 actual suspend fun androidx.compose.ui.platform.Clipboard.setPlainText(text: String) =

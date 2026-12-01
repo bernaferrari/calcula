@@ -34,7 +34,9 @@ internal object Tokenizer {
 
     const val BOUND_ANSWER = '\uE000'
 
-    fun tokenize(raw: String, answer: Token.Num? = null, functions: List<UserFunction> = emptyList()): List<Token> {
+    const val BOUND_LAST = '\uE0FF'
+
+    fun tokenize(raw: String, answer: Token.Num? = null, functions: List<UserFunction> = emptyList(), additionalAnswers: List<Token.Num> = emptyList()): List<Token> {
         // The person's own functions are rewritten into what they mean first.
         val input = UserFunctions.expand(raw, functions)
         ExpressionLimits.check(input)
@@ -45,8 +47,9 @@ internal object Tokenizer {
             val c = input[i]
             when {
                 c.isWhitespace() -> i++
-                c == BOUND_ANSWER && answer != null -> {
-                    tokens += answer
+                c in BOUND_ANSWER..BOUND_LAST -> {
+                    val index = c - BOUND_ANSWER
+                    tokens += (if (index == 0) answer else additionalAnswers.getOrNull(index - 1)) ?: throw CalcException(CalcError.SYNTAX)
                     i++
                 }
                 c in '0'..'9' || c == '.' -> {

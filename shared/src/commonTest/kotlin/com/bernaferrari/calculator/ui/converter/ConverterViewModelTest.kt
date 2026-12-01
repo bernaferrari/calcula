@@ -2,6 +2,8 @@ package com.bernaferrari.calculator.ui.converter
 
 import androidx.lifecycle.SavedStateHandle
 import com.bernaferrari.calculator.domain.convert.Category
+import com.bernaferrari.calculator.domain.convert.Units
+import com.bernaferrari.calculator.domain.math.Decimal
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -17,6 +19,16 @@ class ConverterViewModelTest {
         assertEquals("6.21371192237", vm.state.value.bottomText) // km → mi
     }
 
+    @Test fun returnToCalculatorKeepsDigitsBeyondTheDisplayedConversion() {
+        val vm = vm()
+        vm.onUnit(top = true, unit = Units.byId("in")!!)
+        vm.onUnit(top = false, unit = Units.byId("cm")!!)
+        vm.seed("123456789012345")
+        assertEquals("313580244091000", vm.state.value.output)
+        assertEquals("313580244091356.3", vm.state.value.valueForCalculator)
+        assertTrue(vm.state.value.result?.approximate == true)
+    }
+
     @Test fun activatingOtherRowCarriesItsValue() {
         val vm = vm()
         vm.onCategory(Category.TEMPERATURE)
@@ -27,6 +39,33 @@ class ConverterViewModelTest {
         vm.onDelete()
         assertEquals("21", vm.state.value.bottomText)
         assertEquals("−6.11111111111", vm.state.value.topText)
+    }
+
+    @Test fun switchingRowsKeepsDigitsBeyondTheRoundedResultAcrossRestore() {
+        val saved = SavedStateHandle()
+        val vm = ConverterViewModel(saved)
+        vm.onCategory(Category.DATA)
+        vm.onUnit(top = true, unit = Units.byId("B")!!)
+        vm.onUnit(top = false, unit = Units.byId("TB")!!)
+        vm.seed("1000000000001")
+        vm.onActivate(top = false)
+        assertEquals("1000000000001", vm.state.value.topText)
+
+        val restored = ConverterViewModel(saved)
+        assertEquals(Decimal("1000000000001"), restored.state.value.converted)
+        restored.onDelete()
+        assertEquals("1000000000000", restored.state.value.topText)
+    }
+
+    @Test fun switchingFocusBackAndForthPreservesTheOriginalValue() {
+        val vm = vm()
+        vm.seed("123456789012345")
+        repeat(2) {
+            vm.onActivate(top = false)
+            assertEquals("123456789012345", vm.state.value.topText)
+            vm.onActivate(top = true)
+            assertEquals("123456789012345", vm.state.value.topText)
+        }
     }
 
     @Test fun scientificNotationSeedExpandsWithinReason() {

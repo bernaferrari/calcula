@@ -28,18 +28,20 @@ fun FitText(text: String, style: TextStyle, maxSize: TextUnit, minSize: TextUnit
     val measurer = rememberTextMeasurer()
     var available by remember { mutableIntStateOf(-1) }
     val guess = remember(text, style, available, maxSize, minSize) {
-        var s = maxSize.value
-        if (available >= 0) {
-            while (s > minSize.value) {
-                val measured = measurer.measure(text, style.copy(fontSize = s.sp), maxLines = 1, softWrap = false, constraints = Constraints())
-                if (measured.size.width <= available) break
-                s -= 1f
+        if (available >= 0 && maxSize.value > minSize.value) {
+            // Binary search over integer steps: width is monotonic in size, so this is O(log).
+            var lo = minSize.value.toInt()
+            var hi = maxSize.value.toInt()
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                val measured = measurer.measure(text, style.copy(fontSize = mid.sp), maxLines = 1, softWrap = false, constraints = Constraints())
+                if (measured.size.width <= available) lo = mid else hi = mid - 1
             }
-        }
-        s.coerceAtLeast(minSize.value)
+            lo.toFloat()
+        } else maxSize.value.coerceAtLeast(minSize.value)
     }
-    var size by remember(guess) { mutableFloatStateOf(guess) }
-    var settled by remember(guess) { mutableStateOf(false) }
+    var size by remember(text, style, available, guess) { mutableFloatStateOf(guess) }
+    var settled by remember(text, style, available, guess) { mutableStateOf(false) }
     BasicText(
         text,
         style = style.copy(fontSize = size.sp),

@@ -22,6 +22,13 @@ class KeyboardShortcutTest {
         assertNull(keyboardShortcut(HardwareKey.Q, ctrlOrMeta = true, shift = false, alt = false))
     }
 
+    @Test fun pastedLowercaseScientificNotationIsANumber() {
+        assertEquals("1E−3", pastable("1e-3", '.'))
+        assertEquals("2.5E+4", pastable("2,5e+4", ','))
+        assertEquals("2×e−3", pastable("2*e-3", '.'))
+        assertEquals("e−3", pastable("e-3", '.'))
+    }
+
     @Test fun pastableNormalizesGroupingSignsAndOperators() {
         assertEquals("", pastable("", '.'))
         assertEquals("1234.5", pastable("1,234.5", '.'))

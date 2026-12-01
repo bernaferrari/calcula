@@ -120,13 +120,14 @@ private fun presentShareSheet(items: List<Any>) {
 
 @Composable
 actual fun rememberTextSharer(): (text: String) -> Unit = remember {
-    { text -> presentShareSheet(listOf(text)) }
+    { text -> if (text.isNotBlank()) presentShareSheet(listOf(text)) }
 }
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 @Composable
 actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit = remember {
     { png, _ ->
+        if (png.isEmpty()) return@remember
         val data = png.usePinned { NSData.create(bytes = it.addressOf(0), length = png.size.toULong()) }
         UIImage.imageWithData(data)?.let { image -> presentShareSheet(listOf(image)) }
     }

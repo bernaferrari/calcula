@@ -75,11 +75,22 @@ internal class DecimalTrig(private val context: MathContext, private val checkpo
                 if (input.v.signum() < 0) principal.negate() else principal
             }
             "cosh⁻¹" -> {
+                val radius = input.error
+                if (radius != null && radius.signum() > 0 && input.v.subtract(Decimal.ONE).abs() <= radius) {
+                    throw DomainNeedsPrecision()
+                }
+                if (input.v < Decimal.ONE) throw CalcException(CalcError.DOMAIN)
                 val gap = input.add(one.negate(), work)
                 val increment = gap.add(root(gap.multiply(input.add(one, work), work)), work)
                 DecimalLogarithm.onePlus(increment, work, checkpoint)
             }
             "tanh⁻¹" -> {
+                val magnitude = input.v.abs()
+                val radius = input.error
+                if (radius != null && radius.signum() > 0 && magnitude.subtract(Decimal.ONE).abs() <= radius) {
+                    throw DomainNeedsPrecision()
+                }
+                if (magnitude >= Decimal.ONE) throw CalcException(CalcError.DOMAIN)
                 val positive = DecimalLogarithm.onePlus(input, work, checkpoint)
                 val negative = DecimalLogarithm.onePlus(input.negate(), work, checkpoint)
                 positive.add(negative.negate(), work).divide(two, work)

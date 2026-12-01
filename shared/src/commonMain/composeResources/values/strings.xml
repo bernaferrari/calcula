@@ -33,6 +33,7 @@
     <string name="settings_clear_history">Clear history</string>
     <string name="show_history">Show history</string>
     <string name="show_keypad">Show keypad</string>
+    <string name="hide_keypad">Hide keypad</string>
     <string name="function_layer_description">Functions. Tap for one, tap again or hold to keep them</string>
     <string name="history_empty">No calculations yet</string>
     <string name="history_clear">Clear</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">Rename</string>
     <string name="settings_customize_keys">Customize keys</string>
     <string name="settings_customize_keys_summary">Choose what each key and flick does</string>
-    <string name="customize_hint">Tap a key to choose what it does, or a tag above or below it for its flicks.</string>
+    <string name="customize_hint">Tap a key to change its tap and flick actions.</string>
     <string name="customize_reset">Reset</string>
     <string name="customize_none">Nothing</string>
     <string name="customize_default">Default: %1$s</string>
@@ -272,9 +273,16 @@
     <string name="programmer_hide_bits">Hide bits</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Key gestures</string>
-    <string name="gesture_help_hint">Hold a key to see its functions.</string>
     <string name="gesture_help_body">Flick a key up for its upper function, or down for its lower function. Hold it to reveal both before choosing.\n\nFlick backspace up to undo an edit, or down to redo. These shortcuts apply to standard expression entry.\n\nTap the answer preview to accept it. Double-tap the expression to select text, then use a function or parentheses on that selection.\n\nChoose Labels in Settings to see both flick directions. You can reopen this guide from Settings at any time.</string>
     <string name="gesture_help_done">Got it</string>
     <string name="accessibility_back">Back</string>
     <string name="accessibility_more_options">More options</string>
+    <string name="programmer_edit_bits">Edit bits</string>
+    <string name="stats_removed">Values removed</string>
+    <string name="gesture_try_square_root">Flick 2 down for √</string>
+    <string name="gesture_dismiss_tip">Dismiss flick tip</string>
+    <string name="settings_pinned_tool">Pinned tool</string>
+    <string name="settings_default_tools">Default tools</string>
+    <string name="graph_adjust_parameters">Adjust parameters</string>
+    <string name="gesture_keyboard_shortcuts">With a hardware keyboard, focus a key and press Shift + ↑ or Shift + ↓ for its alternate function.</string>
 </resources>

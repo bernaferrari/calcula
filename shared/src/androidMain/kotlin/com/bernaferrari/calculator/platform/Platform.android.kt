@@ -107,11 +107,12 @@ actual fun rememberTextSharer(): (text: String) -> Unit {
     val context = LocalContext.current
     return remember(context) {
         { text ->
+            if (text.isBlank()) return@remember
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            context.startActivity(Intent.createChooser(send, null))
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
         }
     }
 }
@@ -121,18 +122,21 @@ actual fun rememberImageSharer(): (png: ByteArray, fileName: String) -> Unit {
     val context = LocalContext.current
     return remember(context) {
         { png, fileName ->
-            // A file in the cache, handed over through the app's FileProvider for the receiver to read.
-            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-            val file = File(dir, fileName).apply { writeBytes(png) }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                // Lets the share sheet show a preview of the image.
-                clipData = ClipData.newRawUri(null, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (png.isEmpty()) return@remember
+            runCatching {
+                // A file in the cache, handed over through the app's FileProvider for the receiver to read.
+                val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+                val file = File(dir, fileName).apply { writeBytes(png) }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    // Lets the share sheet show a preview of the image.
+                    clipData = ClipData.newRawUri(null, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }
-            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     }
 }

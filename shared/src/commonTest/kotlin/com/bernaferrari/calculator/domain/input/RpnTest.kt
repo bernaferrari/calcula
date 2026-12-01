@@ -10,7 +10,20 @@ class RpnTest {
     private fun type(vararg keys: Key, from: RpnState = RpnState()): RpnState =
         keys.fold(from) { state, key -> Rpn.press(state, key).first }
 
-    private fun RpnState.shown() = stack.map { it.stripTrailingZeros().toPlainString() }
+    private fun RpnState.shown() = stack.map { it.displayValue.stripTrailingZeros().toPlainString() }
+
+    @Test fun roundedRegistersRemainExactAcrossWorkerAndRestore() {
+        val third = type(Key.D1, Key.EQUALS, Key.D3, Key.DIVIDE, from = RpnState(decimalPlaces = 2))
+        val saved = CalculatorWork.RpnInput.from(third, CalculatorWork.RpnOperation.Press(Key.TIMES))
+        val restored = third.copy(stack = saved.registers())
+        val three = type(Key.D3, from = restored)
+        val request = CalculatorWork.Request(CalculatorWork.Kind.RPN, "", null, decimals = 2,
+            rpn = CalculatorWork.RpnInput.from(three, CalculatorWork.RpnOperation.Press(Key.TIMES)))
+        val reply = request.run()
+        assertEquals("1", reply.text)
+        assertEquals(false, reply.approximate)
+        assertEquals(Decimal.ONE, reply.rpn!!.registers().single().displayValue)
+    }
 
     @Test fun enterThenOperate() {
         // 3 ↵ 4 + → 7
@@ -61,6 +74,6 @@ class RpnTest {
     @Test fun operationsReachTheTape() {
         val (_, outcome) = Rpn.press(type(Key.D3, Key.EQUALS, Key.D4), Key.TIMES)
         assertEquals(RpnOutcome.Evaluated("3×4", "12"), outcome)
-        assertEquals(Decimal(12), Rpn.x(type(Key.D3, Key.EQUALS, Key.D4, Key.TIMES)))
+        assertEquals(Decimal(12), Rpn.x(type(Key.D3, Key.EQUALS, Key.D4, Key.TIMES))?.displayValue)
     }
 }

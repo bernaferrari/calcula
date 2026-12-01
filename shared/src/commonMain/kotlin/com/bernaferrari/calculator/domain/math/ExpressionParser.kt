@@ -11,7 +11,7 @@ import com.bernaferrari.calculator.domain.model.AngleUnit
  *   unary          := ('−' | '+') unary | power
  *   power          := postfix ('^' unary)?            right-associative, so 2^3^2 = 2^9
  *   postfix        := primary ('!' | '%' | '²' | '³' | '⁻¹')*
- *   primary        := number | π | e | '(' additive ')' | function '(' additive ')' | ('√' | '∛') postfix
+ *   primary        := number | π | e | '(' additive ')' | function '(' additive ')' | ('√' | '∛') ('−' | '+')* postfix
  *
  * Missing closing parentheses at the end are closed automatically. With [allowVariables],
  * plotting variables and slider parameters parse into [Expression.Var] and [Expression.Param];
@@ -126,9 +126,25 @@ internal class ExpressionParser(
                 if (token.name == "exp") Expression.Binary('^', Expression.Constant("e"), arg)
                 else Expression.Call(token.name, arg, angle)
             }
-            is Token.Root -> Expression.Unary(if (token.degree == 2) "√" else "∛", postfix())
+            is Token.Root -> Expression.Unary(if (token.degree == 2) "√" else "∛", signedPostfix())
             else -> throw CalcException(CalcError.SYNTAX)
         }
+    }
+
+    /** Signs in front of a root's operand, as the keypad offers them: `∛−8` is `∛(−8)`, and the
+     * root keeps postfix precedence so `∛−8^2` is `(∛−8)^2`. */
+    private fun signedPostfix(): Expression {
+        var negate = false
+        while (true) {
+            when ((peek() as? Token.Op)?.symbol) {
+                '−' -> negate = !negate
+                '+' -> Unit
+                else -> break
+            }
+            next()
+        }
+        val arg = postfix()
+        return if (negate) Expression.Unary("−", arg) else arg
     }
 
     /** Parses the inside of a parenthesis; the closing one is optional at the very end. */

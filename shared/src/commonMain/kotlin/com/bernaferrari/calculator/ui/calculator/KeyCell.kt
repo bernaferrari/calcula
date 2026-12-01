@@ -1,4 +1,16 @@
 package com.bernaferrari.calculator.ui.calculator
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 
 import com.bernaferrari.calculator.domain.model.FlickHints
 import androidx.compose.animation.AnimatedVisibility
@@ -37,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -108,8 +121,15 @@ fun KeyCell(
     restRadius: androidx.compose.ui.unit.Dp = com.bernaferrari.calculator.ui.theme.KeyRadius,
     onPressedChange: (Boolean) -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    primaryEnabled: Boolean = true,
+    highlighted: Boolean = false,
     label: @Composable () -> Unit,
 ) {
+    val interactive = primaryEnabled || onLongClick != null || up?.enabled == true || down?.enabled == true
+    val currentPrimaryEnabled by rememberUpdatedState(primaryEnabled)
+    val currentPressHaptic by rememberUpdatedState(pressHaptic)
+    var focused by remember { mutableStateOf(false) }
+    val highlightColor = MaterialTheme.colorScheme.tertiary
     val reduceMotion by rememberUpdatedState(LocalReduceMotion.current)
     val pressed = remember { Animatable(0f) }
     val drag = remember { Animatable(0f) }
@@ -130,11 +150,37 @@ fun KeyCell(
         contentAlignment = Alignment.Center,
         modifier = modifier
             // The key under the finger draws above its neighbours so enlarged hints are never cut off.
+            .onSizeChanged {
+                keyHeight = it.height.toFloat()
+                keyWidth = it.width.toFloat()
+            }
             .zIndex(if (pressed.value > 0f || drag.value != 0f) 1f else 0f)
-            .semantics {
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                if (!interactive || event.type != KeyEventType.KeyDown ||
+                    event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return@onKeyEvent false
+                if (event.isShiftPressed) {
+                    val hint = when (event.key) {
+                        Key.DirectionUp -> currentUp
+                        Key.DirectionDown -> currentDown
+                        else -> null
+                    }
+                    if (hint?.enabled != true) return@onKeyEvent false
+                    hint.action()
+                } else {
+                    if (!primaryEnabled) return@onKeyEvent false
+                    if (event.key != Key.Enter && event.key != Key.NumPadEnter &&
+                        event.key != Key.DirectionCenter && event.key != Key.Spacebar) return@onKeyEvent false
+                    currentOnClick()
+                }
+                true
+            }
+            .focusable(enabled = interactive)
+            .semantics(mergeDescendants = true) {
+                if (!interactive) return@semantics
                 role = Role.Button
                 contentDescription = description
-                onClick { currentOnClick(); true }
+                if (primaryEnabled) onClick { currentOnClick(); true }
                 if (onLongClick != null) onLongClick { currentOnLongClick?.invoke(); true }
                 val actions = listOfNotNull(
                     up?.takeIf { it.enabled }?.let { CustomAccessibilityAction(it.description) { it.action(); true } },
@@ -142,15 +188,14 @@ fun KeyCell(
                 )
                 if (actions.isNotEmpty()) customActions = actions
             }
-            .pointerInput(Unit) {
+            .pointerInput(interactive) {
+                if (!interactive) return@pointerInput
                 awaitEachGesture {
                     val first = awaitFirstDown()
-                    keyHeight = size.height.toFloat()
-                    keyWidth = size.width.toFloat()
                     // A quarter of the key, but never so little that a sloppy tap becomes a swipe.
                     val threshold = maxOf(26.dp.toPx(), size.height * 0.26f)
                     val velocity = VelocityTracker().apply { addPosition(first.uptimeMillis, first.position) }
-                    if (pressHaptic) haptics.tap()
+                    if (currentPressHaptic) haptics.tap()
                     currentOnPressedChange(true)
                     val grow = scope.launch {
                         pressed.animateTo(1f, if (reduceMotion) snap() else spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
@@ -249,7 +294,7 @@ fun KeyCell(
                         current == Swipe.Down -> currentDown?.takeIf { it.enabled }?.action?.invoke()
                         // Revealed the options but chose neither: that's a cancel, not the digit.
                         wasRevealed -> Unit
-                        inside -> currentOnClick()
+                        inside && currentPrimaryEnabled -> currentOnClick()
                     }
                 }
             }
@@ -260,6 +305,16 @@ fun KeyCell(
                 val radius = if (reduceMotion) rest else lerp(rest, min(size.width, size.height) / 2f, p.coerceAtMost(1f))
                 val tint = if (selection != null) 0.16f else 0.1f * p.coerceAtMost(1f)
                 drawRoundRect(androidx.compose.ui.graphics.lerp(container, content, tint), cornerRadius = CornerRadius(radius, radius))
+                if (focused || highlighted) {
+                    val inset = 2.dp.toPx()
+                    drawRoundRect(
+                        color = if (focused) content else highlightColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size((size.width - 2 * inset).coerceAtLeast(0f), (size.height - 2 * inset).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
+                        style = Stroke(inset),
+                    )
+                }
             },
     ) {
         val pull = with(density) { 10.dp.toPx() }
@@ -287,7 +342,7 @@ fun KeyCell(
             if (hints == FlickHints.LABELS || hints == FlickHints.HALF) {
                 val compact = with(density) { keyHeight.toDp() } < 60.dp
                 val small = TextStyle(
-                    fontSize = if (compact && hints == FlickHints.HALF) 10.sp else 12.sp,
+                    fontSize = if (compact) 12.sp else 14.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = GoogleSansFlex,
                 )
@@ -296,7 +351,7 @@ fun KeyCell(
                         hint.label,
                         style = small,
                         maxLines = 1,
-                        color = content.copy(alpha = if (!hint.enabled) 0.25f else if (selection == Swipe.Up) 1f else 0.75f),
+                        color = content.copy(alpha = if (!hint.enabled) 0.45f else if (selection == Swipe.Up) 1f else 0.92f),
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = (-5).dp),
                     )
                 }
@@ -305,7 +360,7 @@ fun KeyCell(
                         hint.label,
                         style = small,
                         maxLines = 1,
-                        color = content.copy(alpha = if (!hint.enabled) 0.25f else if (selection == Swipe.Down) 1f else 0.75f),
+                        color = content.copy(alpha = if (!hint.enabled) 0.45f else if (selection == Swipe.Down) 1f else 0.92f),
                         modifier = Modifier.align(Alignment.BottomCenter).offset(y = 5.dp),
                     )
                 }

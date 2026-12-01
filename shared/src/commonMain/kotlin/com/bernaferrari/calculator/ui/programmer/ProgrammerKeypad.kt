@@ -6,10 +6,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -44,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -59,7 +70,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -80,78 +90,99 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-/**
- * The value's bits, most significant first, sixteen to a row in groups of four, numbered at each
- * row's ends. Tap one to flip it.
- */
+/** A full-screen grid leaves room for fingertips and keeps each four-bit group on one row. */
 @Composable
-internal fun BitGrid(value: Long, word: WordSize, modifier: Modifier = Modifier, onCollapse: () -> Unit, onFlip: (Int) -> Unit) {
-    val collapseDescription = stringResource(Res.string.programmer_hide_bits)
-    val colors = MaterialTheme.colorScheme
-    val rows = (word.bits + 15) / 16
-    // Rows above the highest set bit step back, so the bits in use stand out; the lowest row never does.
-    val mask = if (word.bits == 64) -1L else (1L shl word.bits) - 1
-    val topBit = 63 - (value and mask).countLeadingZeroBits()
-    // Rows as close as the cells in a group: one board, not four strips.
-    val gap = 2.dp
-    Column(
-        modifier
-            .fillMaxWidth()
-            // Each row: 16dp of bits and, under every group of four, the hex digit they spell.
-            .height(26.dp * rows + gap * (rows - 1))
-            .padding(horizontal = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        for (r in 0 until rows) {
-            val high = word.bits - 1 - r * 16
-            val count = minOf(16, word.bits - r * 16)
-            val quiet = r < rows - 1 && high - count + 1 > topBit
-            val rowAlpha by animateFloatAsState(if (quiet) 0.45f else 1f, label = "row")
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = rowAlpha }) {
-                Text("$high", style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 10.sp), color = colors.outline, modifier = Modifier.width(20.dp).padding(bottom = 10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    for (g in 0 until 4) {
-                        if (g * 4 >= count) { Spacer(Modifier.weight(1f)); continue }
-                        val nibble = ((value ushr (high - g * 4 - 3)) and 0xF).toInt()
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            for (i in 0 until 4) {
-                                val index = g * 4 + i
-                                if (index >= count) { Spacer(Modifier.weight(1f)); continue }
-                                val bit = high - index
-                                val on = (value ushr bit) and 1L == 1L
-                                val description = stringResource(Res.string.programmer_bit_description, bit, if (on) 1 else 0)
-                                val fill by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, label = "bit")
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(fill)
-                                        .semantics { contentDescription = description }
-                                        .combinedClickable(
-                                            onClick = { onFlip(bit) },
-                                            onLongClickLabel = collapseDescription,
-                                            onLongClick = onCollapse,
-                                        ),
-                                ) {
-                                    Text(if (on) "1" else "0", style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 11.sp), color = if (on) colors.onPrimary else colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                        // The group's hex digit, so the board reads straight across to the hex number.
-                        Text(
-                            nibble.toString(16).uppercase(),
-                            style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 9.sp, lineHeight = 9.sp, textAlign = TextAlign.Center),
-                            color = if (nibble != 0) colors.primary else colors.outline,
-                            modifier = Modifier.fillMaxWidth().height(10.dp),
-                        )
+internal fun BitEditor(value: Long, word: WordSize, readout: String, onBack: () -> Unit, onFlip: (Int) -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.accessibility_back))
+            }
+            Text(stringResource(Res.string.programmer_edit_bits), style = MaterialTheme.typography.titleLarge)
+        }
+        Text(readout, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val columns = when {
+                maxWidth >= 500.dp -> 8
+                maxWidth >= 236.dp -> 4
+                else -> 2
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(word.bits) { index ->
+                    val bit = word.bits - index - 1
+                    val on = value ushr bit and 1L != 0L
+                    val digit = if (on) 1 else 0
+                    val description = stringResource(Res.string.programmer_bit_description, bit, digit)
+                    Surface(
+                        onClick = { onFlip(bit) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.semantics { contentDescription = description },
+                    ) {
+                        Column(
+                            Modifier.heightIn(min = 56.dp).padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(bit.toString(), style = MaterialTheme.typography.labelSmall)
+                            Text(digit.toString(), style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
-                Text("${high - count + 1}", style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 10.sp, textAlign = TextAlign.End), color = colors.outline, modifier = Modifier.width(20.dp).padding(bottom = 10.dp))
             }
+        }
+    }
+}
+
+/** Compact readout. Tapping it opens the editor. */
+/** A byte-by-byte preview. Individual bits can be changed in the full-screen editor. */
+@Composable
+internal fun BitGrid(value: Long, word: WordSize, modifier: Modifier = Modifier, onEdit: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val bytes = remember(value, word) {
+        (word.bits / 8 - 1 downTo 0).map { index -> ((value ushr (index * 8)) and 0xFF).toInt() }
+    }
+    Column(modifier.padding(horizontal = 12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+            val columns = when {
+                maxWidth >= 480.dp -> 8
+                maxWidth >= 240.dp -> 4
+                else -> 2
+            }.coerceAtMost(bytes.size)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                bytes.chunked(columns).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        group.forEach { byte ->
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(colors.surfaceContainerLow).padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    byte.toString(16).uppercase().padStart(2, '0'),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (byte == 0) colors.onSurfaceVariant else colors.primary,
+                                )
+                                Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    for (bit in 7 downTo 0) {
+                                        val on = byte and (1 shl bit) != 0
+                                        Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp))
+                                            .background(if (on) colors.primary else colors.outlineVariant))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(Res.string.programmer_edit_bits))
         }
     }
 }
@@ -177,7 +208,7 @@ internal fun BaseSelector(selected: Base, modifier: Modifier = Modifier, onSelec
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 contentPadding = PaddingValues(horizontal = 4.dp),
-                modifier = Modifier.weight(1f).height(40.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
             ) { Text(base.name, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
         }
     }
@@ -187,7 +218,10 @@ internal fun BaseSelector(selected: Base, modifier: Modifier = Modifier, onSelec
 internal fun WordPicker(word: WordSize, signed: Boolean, onSigned: (Boolean) -> Unit, onPick: (WordSize) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) {
+        val label = MaterialTheme.typography.labelLarge
+        val mode = MaterialTheme.typography.labelSmall
+        val height = with(LocalDensity.current) { label.lineHeight.toDp() + mode.lineHeight.toDp() } + 16.dp
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = height)) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(stringResource(Res.string.programmer_bits, word.bits))
                 Text(
@@ -232,7 +266,7 @@ internal fun Modifier.keypadDrag(
     height: Dp,
     limits: ClosedRange<Dp>,
     home: Dp,
-    onHeight: (Dp) -> Unit,
+    onHeight: (Dp?) -> Unit,
     onTick: () -> Unit,
     onDone: (Dp) -> Unit,
 ): Modifier {
@@ -241,6 +275,8 @@ internal fun Modifier.keypadDrag(
     val currentLimits by rememberUpdatedState(limits)
     val currentHome by rememberUpdatedState(home)
     val currentDone by rememberUpdatedState(onDone)
+    val currentOnHeight by rememberUpdatedState(onHeight)
+    val currentOnTick by rememberUpdatedState(onTick)
     return pointerInput(Unit) {
         var start = 0f
         var offset = 0f
@@ -250,7 +286,7 @@ internal fun Modifier.keypadDrag(
         val settle = {
             val range = currentLimits
             val settled = current.coerceIn(range.start, range.endInclusive)
-            onHeight(settled)
+            currentOnHeight(settled)
             settled
         }
         detectVerticalDragGestures(
@@ -269,10 +305,10 @@ internal fun Modifier.keypadDrag(
                 val max = currentLimits.endInclusive.toPx()
                 val homePx = currentHome.toPx()
                 val nearHome = abs(wanted - homePx) < 3.dp.toPx()
-                if (nearHome && !atHome) onTick()
+                if (nearHome && !atHome) currentOnTick()
                 atHome = nearHome
                 val limited = wanted <= min || wanted >= max
-                if (limited && !atLimit) onTick()
+                if (limited && !atLimit) currentOnTick()
                 atLimit = limited
                 val shown = when {
                     nearHome -> homePx
@@ -281,10 +317,10 @@ internal fun Modifier.keypadDrag(
                     else -> wanted
                 }
                 current = shown.toDp()
-                onHeight(current)
+                currentOnHeight(current)
             },
             onDragEnd = { currentDone(settle()) },
-            onDragCancel = { settle() },
+            onDragCancel = { currentOnHeight(null) },
         )
     }
 }
@@ -310,24 +346,34 @@ internal fun ProgrammerKeypad(base: Base, haptics: Haptics, onKey: (ProgKey) -> 
     val hex by animateFloatAsState(if (base == Base.HEX) 1f else 0f, if (reduceMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow), label = "hex")
     val rotateLeft = stringResource(Res.string.programmer_rotate_left)
     val rotateRight = stringResource(Res.string.programmer_rotate_right)
-    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = modifier.padding(horizontal = gap * 2, vertical = gap)) {
-        rows.forEachIndexed { r, row ->
-            // The bitwise row is a little shorter: words, not digits.
-            Row(modifier = Modifier.weight(if (r == 0) 0.75f else 1f)) {
-                row.forEachIndexed cell@ { index, spec ->
-                    if (spec.tone == Tone.Hex && hex < 0.001f) return@cell
-                    // Stable identity keeps digits from inheriting a fading hex key's state.
-                    key(spec.key) {
-                        if (index > 0) {
-                            val gapScale = if (index == 1 && row.first().tone == Tone.Hex) hex.coerceIn(0f, 1f) else 1f
-                            Spacer(Modifier.width(gap * gapScale))
+    BoxWithConstraints(modifier) {
+        val rowHeight = (maxHeight - gap * 8) / 6.75f
+        val hints = with(LocalDensity.current) {
+            when {
+                rowHeight >= 26.sp.toDp() + 12.sp.toDp() * 2.4f + 4.dp -> FlickHints.LABELS
+                rowHeight >= 26.sp.toDp() + 12.dp -> FlickHints.DOTS
+                else -> FlickHints.NONE
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxSize().padding(horizontal = gap * 2, vertical = gap)) {
+            rows.forEachIndexed { r, row ->
+                // The bitwise row is a little shorter: words, not digits.
+                Row(modifier = Modifier.weight(if (r == 0) 0.75f else 1f)) {
+                    row.forEachIndexed cell@ { index, spec ->
+                        if (spec.tone == Tone.Hex && hex < 0.001f) return@cell
+                        // Stable identity keeps digits from inheriting a fading hex key's state.
+                        key(spec.key) {
+                            if (index > 0) {
+                                val gapScale = if (index == 1 && row.first().tone == Tone.Hex) hex.coerceIn(0f, 1f) else 1f
+                                Spacer(Modifier.width(gap * gapScale))
+                            }
+                            val digit = spec.key.digit
+                            val enabled = digit == null || digit < base.radix
+                            val shown = if (spec.tone == Tone.Hex) spec.copy(weight = spec.weight * hex) else spec
+                            // Shifts flick up to rotate: ROL on <<, ROR on >>.
+                            val up = spec.up?.let { key -> Hint(key.text, if (key == ProgKey.ROL) rotateLeft else rotateRight) { onKey(key) } }
+                            ProgKeyCell(shown, enabled, haptics, onKey, up, hints, if (spec.tone == Tone.Hex) hex else 1f)
                         }
-                        val digit = spec.key.digit
-                        val enabled = digit == null || digit < base.radix
-                        val shown = if (spec.tone == Tone.Hex) spec.copy(weight = spec.weight * hex) else spec
-                        // Shifts flick up to rotate: ROL on <<, ROR on >>.
-                        val up = spec.up?.let { key -> Hint(key.text, if (key == ProgKey.ROL) rotateLeft else rotateRight) { onKey(key) } }
-                        ProgKeyCell(shown, enabled, haptics, onKey, up, if (spec.tone == Tone.Hex) hex else 1f)
                     }
                 }
             }
@@ -336,7 +382,7 @@ internal fun ProgrammerKeypad(base: Base, haptics: Haptics, onKey: (ProgKey) -> 
 }
 
 @Composable
-internal fun RowScope.ProgKeyCell(spec: PKey, enabled: Boolean, haptics: Haptics, onKey: (ProgKey) -> Unit, up: Hint? = null, fade: Float = 1f) {
+internal fun RowScope.ProgKeyCell(spec: PKey, enabled: Boolean, haptics: Haptics, onKey: (ProgKey) -> Unit, up: Hint?, hints: FlickHints, fade: Float) {
     val colors = MaterialTheme.colorScheme
     val container = when (spec.tone) {
         Tone.Digit -> colors.surfaceContainerHigh
@@ -352,18 +398,23 @@ internal fun RowScope.ProgKeyCell(spec: PKey, enabled: Boolean, haptics: Haptics
         Tone.Clear -> colors.tertiary
         Tone.Function -> colors.onSurfaceVariant
     }
-    val alpha by animateFloatAsState(if (enabled) 1f else 0.3f, label = "enabled")
+    val alpha by animateFloatAsState(if (enabled) 1f else 0.3f, com.bernaferrari.calculator.ui.motionSpec(spring()), label = "enabled")
     // Words (AND, mod, AC) are set smaller than digits and symbols.
     val words = spec.label.count { it.isLetter() } >= 2
     KeyCell(
         container = container,
         content = content,
-        description = spec.label,
+        description = when (spec.key) {
+            ProgKey.DELETE -> stringResource(Res.string.converter_backspace)
+            ProgKey.CLEAR -> stringResource(Res.string.key_desc_clear)
+            ProgKey.NEGATE -> stringResource(Res.string.key_desc_sign)
+            else -> spec.label
+        },
         haptics = haptics,
         onClick = { if (enabled) onKey(spec.key) },
         onLongClick = if (spec.key == ProgKey.DELETE) ({ haptics.heavy(); onKey(ProgKey.CLEAR) }) else null,
         up = up,
-        hints = FlickHints.LABELS,
+        hints = hints,
         modifier = Modifier.weight(spec.weight).fillMaxHeight()
             .then(if (spec.tone == Tone.Hex) Modifier.clipToBounds() else Modifier)
             .graphicsLayer { this.alpha = alpha * fade },

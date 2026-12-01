@@ -1,4 +1,13 @@
 package com.bernaferrari.calculator.ui.settings
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import com.bernaferrari.calculator.domain.model.PinnedTool
 
 import kotlinx.coroutines.CoroutineScope
 import com.bernaferrari.calculator.ui.topBarInset
@@ -34,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +116,7 @@ class SettingsViewModel(
     fun setSounds(enabled: Boolean) = save { updateSoundEnabled(enabled) }
     fun setReduceMotion(enabled: Boolean) = save { updateReduceMotion(enabled) }
     fun setMemoryKeys(enabled: Boolean) = save { update { it.copy(memoryKeys = enabled) } }
+    fun setPinnedTool(tool: PinnedTool?) = save { update { it.copy(pinnedTool = tool) } }
     fun setRpn(enabled: Boolean) = save { update { it.copy(rpn = enabled) } }
     fun setNotation(notation: Notation) = save { update { it.copy(notation = notation) } }
     /** [id] from [com.bernaferrari.calculator.ui.calculator.FlickCatalog], or null for the shipped flick. */
@@ -137,9 +148,17 @@ fun SettingsScreen(
     var gestureHelp by remember { mutableStateOf(false) }
     if (gestureHelp) com.bernaferrari.calculator.ui.calculator.GestureHelpDialog { gestureHelp = false }
     var confirmClear by remember { mutableStateOf(false) }
+    var choosePinnedTool by rememberSaveable { mutableStateOf(false) }
+    if (choosePinnedTool) {
+        PinnedToolDialog(prefs.pinnedTool, onDismiss = { choosePinnedTool = false }) {
+            viewModel.setPinnedTool(it)
+            choosePinnedTool = false
+        }
+    }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.containerTransform("settings", isScreen = true).fillMaxSize()) {
+      CompositionLocalProvider(LocalSettingsHaptics provides prefs.hapticFeedback) {
       Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
         // On wide screens the list keeps a readable width, centred.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -319,6 +338,8 @@ fun SettingsScreen(
                 SettingsSection(
                     stringResource(Res.string.settings_more),
                     listOf(
+                        { p -> ActionRow(p, stringResource(Res.string.settings_pinned_tool), pinnedToolLabel(prefs.pinnedTool),
+                            onClick = { choosePinnedTool = true }) },
                         { p -> ActionRow(p, stringResource(Res.string.gesture_help_title), onClick = { gestureHelp = true }) },
                         { p -> ActionRow(p, stringResource(Res.string.menu_usage), stringResource(Res.string.usage_settings_summary), onClick = onOpenUsage) },
                         { p -> ActionRow(p, stringResource(Res.string.settings_clear_history), destructive = true, showChevron = false, onClick = { confirmClear = true }) },
@@ -343,6 +364,7 @@ fun SettingsScreen(
             }
         }
         }
+      }
       }
     }
 
@@ -381,4 +403,41 @@ internal fun AppPalette.title(): StringResource = when (this) {
     AppPalette.PINK -> Res.string.palette_pink
     AppPalette.PURPLE -> Res.string.palette_purple
     AppPalette.GRAPHITE -> Res.string.palette_graphite
+}
+
+@Composable
+private fun pinnedToolLabel(tool: PinnedTool?): String = stringResource(
+    when (tool) {
+        null -> Res.string.settings_default_tools
+        PinnedTool.GRAPH -> Res.string.graph_title
+        PinnedTool.CONVERTER -> Res.string.menu_unit_converter
+        PinnedTool.PROGRAMMER -> Res.string.menu_programmer
+        PinnedTool.LIBRARY -> Res.string.menu_library
+        PinnedTool.STATISTICS -> Res.string.menu_statistics
+    },
+)
+
+@Composable
+private fun PinnedToolDialog(selected: PinnedTool?, onDismiss: () -> Unit, onSelect: (PinnedTool?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_pinned_tool)) },
+        text = {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                val choices = listOf<PinnedTool?>(null) + PinnedTool.entries
+                for (tool in choices) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected == tool, role = Role.RadioButton, onClick = { onSelect(tool) })
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected == tool, onClick = null)
+                        Text(pinnedToolLabel(tool), Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
 }

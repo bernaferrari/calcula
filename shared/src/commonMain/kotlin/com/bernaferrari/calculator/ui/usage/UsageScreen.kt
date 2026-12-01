@@ -68,6 +68,7 @@ import com.bernaferrari.calculator.ui.calculator.DisplayFormatter
 import com.bernaferrari.calculator.ui.calculator.FlickCatalog
 import com.bernaferrari.calculator.ui.calculator.Spec
 import com.bernaferrari.calculator.ui.calculator.keypadRows
+import com.bernaferrari.calculator.ui.calculator.withFlicks
 import com.bernaferrari.calculator.ui.calculator.rememberHaptics
 import com.bernaferrari.calculator.ui.calculator.separators
 import com.bernaferrari.calculator.ui.containerTransform
@@ -115,7 +116,7 @@ fun UsageScreen(onNavigateBack: () -> Unit) {
                             drawLayer(card)
                         },
                 ) {
-                    UsageCard(usage, formatter, prefs.decimalSeparator.separators().decimal)
+                    UsageCard(usage, formatter, prefs.decimalSeparator.separators().decimal, prefs.flicks, prefs.functions)
                 }
                 if (usage.calculations == 0 && usage.keys.isEmpty()) {
                     Text(
@@ -154,20 +155,25 @@ private val DigitKeys = setOf(Key.D0, Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Ke
 private val BasicKeys = setOf(Key.PLUS, Key.MINUS, Key.TIMES, Key.DIVIDE, Key.EQUALS, Key.CLEAR, Key.DELETE, Key.DOT, Key.PARENS, Key.LPAREN, Key.RPAREN, Key.DOUBLE_ZERO, Key.TRIPLE_ZERO, Key.NEGATE, Key.PERCENT).map { it.name }.toSet()
 
 @Composable
-private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char) {
+private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char, flicks: Map<String, String> = emptyMap(), functions: List<com.bernaferrari.calculator.domain.math.UserFunction> = emptyList()) {
     val colors = MaterialTheme.colorScheme
-    val rows = remember(decimal) { keypadRows(decimal) }
+    val resolved = remember(flicks, functions) { FlickCatalog.resolve(flicks, functions) }
+    val rows = remember(decimal, resolved) { keypadRows(decimal).withFlicks(resolved) }
     // Every key's label, flick functions included, to name the favourites.
     val labels = remember(rows) {
         buildMap {
             FlickCatalog.builtIn.forEach { (_, flick) -> flick.key?.let { put(it.name, flick.label) } }
-            rows.flatten().forEach { spec -> put(spec.key.name, spec.label) }
+            rows.flatten().forEach { spec ->
+                put(spec.key.name, spec.label)
+                spec.up?.let { put(it.key.name, it.label) }
+                spec.down?.let { put(it.key.name, it.label) }
+            }
         }
     }
     // A cell counts the key and both of its flick functions, so the busiest cell sets the scale.
     val cellPresses = { spec: Spec -> (usage.keys[spec.key.name] ?: 0) + listOfNotNull(spec.up, spec.down).sumOf { usage.keys[it.key.name] ?: 0 } }
     val max = (rows.flatten().maxOfOrNull { spec -> cellPresses(spec) } ?: 0).coerceAtLeast(1)
-    val topKey = usage.keys.filterKeys { it in labels }.maxByOrNull { it.value }
+    val topCell = rows.flatten().maxByOrNull { cellPresses(it) }?.takeIf { cellPresses(it) > 0 }
     val favourite = usage.keys.filterKeys { it !in DigitKeys && it !in BasicKeys && it in labels }.maxByOrNull { it.value }
     val number = { n: Int -> formatter.number(n.toString()) }
 
@@ -215,7 +221,7 @@ private fun UsageCard(usage: Usage, formatter: DisplayFormatter, decimal: Char) 
                                 .aspectRatio(1.45f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(fill)
-                                .then(if (spec.key.name == topKey?.key) Modifier.border(2.dp, colors.onSurface, RoundedCornerShape(12.dp)) else Modifier),
+                                .then(if (spec.id == topCell?.id) Modifier.border(2.dp, colors.onSurface, RoundedCornerShape(12.dp)) else Modifier),
                         ) {
                             Text(spec.label, style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 17.sp), color = ink)
                         }

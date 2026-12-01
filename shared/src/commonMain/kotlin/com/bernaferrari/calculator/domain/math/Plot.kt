@@ -17,7 +17,6 @@ import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
-import kotlin.math.tan
 import kotlin.math.tanh
 
 /**
@@ -68,6 +67,34 @@ fun interface Field {
             null
         }
 
+        /**
+         * Sine and cosine of one angle, snapped onto the circle's quarter turns: degrees reduce
+         * exactly (every integer degree is representable, so 90° always has cosine exactly zero),
+         * radians only when the sample is exactly a representable quarter turn — anything larger
+         * or slightly off is left to libm, and tan/sec at a pole is NaN rather than a huge number.
+         */
+        private inline fun circular(angle: Double, unit: AngleUnit, select: (Double, Double) -> Double): Double {
+            if (!angle.isFinite()) return Double.NaN
+            val quarter: Int
+            val radians: Double
+            if (unit == AngleUnit.DEGREES) {
+                val reduced = angle % 360.0
+                quarter = round(reduced / 90.0).toInt()
+                radians = (reduced - quarter * 90.0) * (PI / 180.0)
+            } else {
+                val turns = round(angle / (PI / 2))
+                // Only snap a representable quarter turn; for large radian samples leave range reduction to libm.
+                if (abs(turns) > Int.MAX_VALUE || angle != turns * (PI / 2)) return select(sin(angle), cos(angle))
+                quarter = turns.toInt()
+                radians = 0.0
+            }
+            val s = sin(radians)
+            val c = cos(radians)
+            return when (quarter and 3) { 0 -> select(s, c); 1 -> select(c, -s); 2 -> select(-s, -c); else -> select(-c, s) }
+        }
+
+        private fun trigQuotient(numerator: Double, denominator: Double): Double = if (denominator == 0.0) Double.NaN else numerator / denominator
+
         /** Compiles the parsed tree into Double operations, keeping the grammar's smart percent. */
         private fun compileExpression(node: Expression, params: Map<Char, Double>): Field = when (node) {
             is Expression.Number -> node.value().v.toDouble().let { v -> Field { _, _ -> v } }
@@ -98,9 +125,15 @@ fun interface Field {
                 val rf = compileExpression(node.right, params)
                 when (node.op) {
                     '+', '−' -> {
-                        // Smart percent: `a + b%` adds b percent of a.
-                        val amount: Field = if (node.right.isPercent()) Field { x, y -> lf.at(x, y) * rf.at(x, y) } else rf
-                        if (node.op == '+') Field { x, y -> lf.at(x, y) + amount.at(x, y) } else Field { x, y -> lf.at(x, y) - amount.at(x, y) }
+                        // Smart percent: `a + b%` adds b percent of a. Each subtree is sampled once,
+                        // however many percentages chain together.
+                        val relative = node.right.isPercent()
+                        Field { x, y ->
+                            val left = lf.at(x, y)
+                            val right = rf.at(x, y)
+                            val amount = if (relative) left * right else right
+                            if (node.op == '+') left + amount else left - amount
+                        }
                     }
                     '×' -> Field { x, y -> lf.at(x, y) * rf.at(x, y) }
                     '÷' -> Field { x, y -> lf.at(x, y) / rf.at(x, y) }
@@ -110,12 +143,13 @@ fun interface Field {
             }
             is Expression.Call -> {
                 val a = compileExpression(node.input, params)
+                val angle = node.angle
                 val toRadians = if (node.angle == AngleUnit.DEGREES) PI / 180.0 else 1.0
                 val fromRadians = 1.0 / toRadians
                 when (node.name) {
-                    "sin" -> Field { x, y -> sin(a.at(x, y) * toRadians) }
-                    "cos" -> Field { x, y -> cos(a.at(x, y) * toRadians) }
-                    "tan" -> Field { x, y -> tan(a.at(x, y) * toRadians) }
+                    "sin" -> Field { x, y -> circular(a.at(x, y), angle) { s, _ -> s } }
+                    "cos" -> Field { x, y -> circular(a.at(x, y), angle) { _, c -> c } }
+                    "tan" -> Field { x, y -> circular(a.at(x, y), angle) { s, c -> trigQuotient(s, c) } }
                     "sin⁻¹" -> Field { x, y -> asin(a.at(x, y)) * fromRadians }
                     "cos⁻¹" -> Field { x, y -> acos(a.at(x, y)) * fromRadians }
                     "tan⁻¹" -> Field { x, y -> atan(a.at(x, y)) * fromRadians }
@@ -129,9 +163,9 @@ fun interface Field {
                     "sinh⁻¹" -> Field { x, y -> kotlin.math.asinh(a.at(x, y)) }
                     "cosh⁻¹" -> Field { x, y -> kotlin.math.acosh(a.at(x, y)) }
                     "tanh⁻¹" -> Field { x, y -> kotlin.math.atanh(a.at(x, y)) }
-                    "sec" -> Field { x, y -> 1.0 / cos(a.at(x, y) * toRadians) }
-                    "csc" -> Field { x, y -> 1.0 / sin(a.at(x, y) * toRadians) }
-                    "cot" -> Field { x, y -> 1.0 / tan(a.at(x, y) * toRadians) }
+                    "sec" -> Field { x, y -> circular(a.at(x, y), angle) { _, c -> trigQuotient(1.0, c) } }
+                    "csc" -> Field { x, y -> circular(a.at(x, y), angle) { s, _ -> trigQuotient(1.0, s) } }
+                    "cot" -> Field { x, y -> circular(a.at(x, y), angle) { s, c -> trigQuotient(c, s) } }
                     "floor" -> Field { x, y -> floor(a.at(x, y)) }
                     "ceil" -> Field { x, y -> kotlin.math.ceil(a.at(x, y)) }
                     "round" -> Field { x, y -> a.at(x, y).let { v -> if (v < 0) -floor(-v + 0.5) else floor(v + 0.5) } }
@@ -147,17 +181,18 @@ fun interface Field {
             if (b >= 0 || e == floor(e)) return b.pow(e)
             if (!e.isFinite()) return Double.NaN
             // A negative base has a real power only for a rational exponent with an odd
-            // denominator; the numerator's parity decides the sign.
-            var q = 1L
-            while (q <= 1000) {
-                if (q % 2L != 0L) {
-                    val p = round(e * q).toLong()
-                    if (abs(e - p.toDouble() / q) < 1e-9) {
-                        val mag = (-b).pow(e)
-                        return if (p % 2L != 0L) -mag else mag
-                    }
+            // denominator; the numerator's parity decides the sign. Fractions with denominators
+            // up to 1000 are separated by at least 1/(q×1000), so a match is only trusted within
+            // one roundoff of the exponent itself: beyond that the floating uncertainty is too
+            // large to tell neighbouring candidates apart, and no real is invented.
+            val tol = abs(e) * 2.220446049250313e-16
+            for (q in 3L..999L step 2) {
+                if (tol * q * 1000 >= 0.5) break
+                val p = round(e * q).toLong()
+                if (p % q != 0L && abs(e - p.toDouble() / q) <= tol) {
+                    val mag = (-b).pow(e)
+                    return if (p % 2L != 0L) -mag else mag
                 }
-                q++
             }
             return Double.NaN
         }

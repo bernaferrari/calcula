@@ -93,6 +93,7 @@ class StoredPreferencesRepository(
             .let { if (it.palette == AppPalette.GRAPHITE) it.copy(palette = AppPalette.INDIGO, colorStyle = ColorStyle.NEUTRAL) else it },
     )
     private val writes = Mutex()
+    private var preserved = false
 
     override fun getUserPreferences(): Flow<UserPreferences> = state
 
@@ -114,7 +115,7 @@ class StoredPreferencesRepository(
     private suspend fun edit(change: (UserPreferences) -> UserPreferences) = writes.withLock {
         val next = change(state.value)
         withContext(ioDispatcher) {
-            if (original != null && decoded == null) store.preserveUnreadable(KEY, original)
+            if (!preserved && original != null && decoded == null) { store.preserveUnreadable(KEY, original); preserved = true }
             store.put(KEY, json.encodeToString(next))
         }
         state.value = next
@@ -153,6 +154,7 @@ class StoredHistoryRepository(
     private val entries = MutableStateFlow(recovered)
 
     private val writes = Mutex()
+    private var preserved = false
     private var lastId = maxOf(
         store.get(ID_KEY)?.toLongOrNull() ?: 0L,
         source.orEmpty().maxOfOrNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull ?: 0L } ?: 0L,
@@ -160,15 +162,15 @@ class StoredHistoryRepository(
 
     private suspend fun edit(change: (List<CalculationHistory>) -> List<CalculationHistory>) = writes.withLock {
         var replayBudget = REPLAY_BUDGET
-        val next = change(entries.value).sortedByDescending(CalculationHistory::timestamp).take(LIMIT).map { entry ->
+        val next = change(entries.value).sortedWith(compareByDescending<CalculationHistory> { it.timestamp }.thenByDescending { it.id }).take(LIMIT).map { entry ->
             val size = entry.answerOperand.orEmpty().length + entry.resultOperand.orEmpty().length
             if (size <= replayBudget) {
                 replayBudget -= size
                 entry
-            } else entry.copy(answerOperand = Editor.withoutTree(entry.answerOperand), resultOperand = null)
+            } else entry.copy(answerOperand = Editor.withoutTree(entry.answerOperand), resultOperand = Editor.withoutTree(entry.resultOperand))
         }
         withContext(ioDispatcher) {
-            if (damaged && original != null) store.preserveUnreadable(KEY, original)
+            if (!preserved && damaged && original != null) { store.preserveUnreadable(KEY, original); preserved = true }
             // Reserve IDs before saving entries. A failed write may skip an ID, but cannot reuse one.
             store.put(ID_KEY, lastId.toString())
             store.put(KEY, json.encodeToString(next))
@@ -237,13 +239,29 @@ interface GraphStore {
     fun saveRecent(graphs: List<SavedGraph>) {}
 }
 
+/** NaN or Infinity in a view or a slider can't be written as JSON; bring them back to something finite. */
+private fun GraphDocument.sanitized(): GraphDocument = copy(
+    centerX = if (centerX.isFinite()) centerX else 0.0,
+    centerY = if (centerY.isFinite()) centerY else 0.0,
+    span = if (span.isFinite()) span else 0.0,
+    parameters = parameters.mapValues { (_, p) ->
+        StoredParameter(
+            value = if (p.value.isFinite()) p.value else 1.0,
+            min = if (p.min.isFinite()) p.min else -10.0,
+            max = if (p.max.isFinite()) p.max else 10.0,
+        )
+    },
+)
+
 /** The graph's functions, view and sliders, kept beside the settings. */
 class StoredGraphStore(private val store: StringStore) : GraphStore {
     override fun load(): GraphDocument? = store.get(KEY)?.let { runCatching { json.decodeFromString<GraphDocument>(it) }.getOrNull() }
-    override fun save(document: GraphDocument) = store.put(KEY, json.encodeToString(document))
+    override fun save(document: GraphDocument) = store.put(KEY, json.encodeToString(document.sanitized()))
     override fun loadRecent(): List<SavedGraph> =
-        store.get(RECENT)?.let { runCatching { json.decodeFromString<List<SavedGraph>>(it) }.getOrNull() }.orEmpty()
-    override fun saveRecent(graphs: List<SavedGraph>) = store.put(RECENT, json.encodeToString(graphs))
+        // One damaged entry loses only itself, never the graphs beside it.
+        store.get(RECENT)?.let { runCatching { json.parseToJsonElement(it) as? JsonArray }.getOrNull() }
+            .orEmpty().mapNotNull { json.decodeOrNull(SavedGraph.serializer(), it) }
+    override fun saveRecent(graphs: List<SavedGraph>) = store.put(RECENT, json.encodeToString(graphs.map { it.copy(document = it.document.sanitized()) }))
 
     private companion object {
         const val KEY = "graph"

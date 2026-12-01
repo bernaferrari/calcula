@@ -56,3 +56,30 @@ class StatisticsSqrtTest {
         assertEquals("1.41421356237E500", s.sampleSd!!.s())
     }
 }
+
+class StatisticsSumTest {
+    @Test fun cancellationSurvivesEveryOrdering() {
+        val mean3 = Decimal.ONE.divide(Decimal(3), com.bernaferrari.calculator.domain.math.MathContext(40))
+        val parts = listOf(Decimal("1E5000"), Decimal("1"), Decimal("-1E5000"))
+        for (ordering in listOf(
+            listOf(0, 1, 2), listOf(0, 2, 1), listOf(1, 0, 2),
+            listOf(1, 2, 0), listOf(2, 0, 1), listOf(2, 1, 0),
+        )) {
+            val values = ordering.map { parts[it] }
+            val summary = Statistics.summarize(values)!!
+            assertEquals(Decimal("1"), summary.sum.stripTrailingZeros(), "$ordering")
+            assertEquals(mean3, summary.mean, "$ordering")
+        }
+    }
+
+    @Test fun extremeScalesDoNotCancel() {
+        val summary = Statistics.summarize(listOf(Decimal("1E5000"), Decimal("1E-5000")))!!
+        assertEquals(Decimal("1E5000"), summary.sum)
+    }
+
+    @Test fun smallTermsStillAddUp() {
+        // 1E5000 dominates nothing here: equal magnitudes must all contribute.
+        val summary = Statistics.summarize(listOf(Decimal("1E5000"), Decimal("1E5000"), Decimal("1E5000")))!!
+        assertEquals(Decimal("3E5000"), summary.sum)
+    }
+}

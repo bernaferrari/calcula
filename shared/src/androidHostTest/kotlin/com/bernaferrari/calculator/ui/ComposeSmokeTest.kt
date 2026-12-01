@@ -1,6 +1,29 @@
 package com.bernaferrari.calculator.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.bernaferrari.calculator.domain.model.FlickHints
+import com.bernaferrari.calculator.ui.calculator.MainKeypad
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.input.key.Key as HardwareKey
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import com.bernaferrari.calculator.domain.model.PinnedTool
+import com.bernaferrari.calculator.ui.calculator.ToolActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.material3.MaterialTheme
+import com.bernaferrari.calculator.domain.math.Decimal
+import com.bernaferrari.calculator.domain.programmer.WordSize
+import com.bernaferrari.calculator.ui.programmer.BitEditor
+import com.bernaferrari.calculator.ui.programmer.BitGrid
+import com.bernaferrari.calculator.ui.stats.StatTile
+import com.bernaferrari.calculator.resources.Res
+import com.bernaferrari.calculator.resources.stats_sum
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,6 +56,7 @@ import com.bernaferrari.calculator.ui.graph.ParameterSliders
 import com.bernaferrari.calculator.ui.graph.curveColors
 import com.bernaferrari.calculator.ui.theme.CalculatorTheme
 import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
+import com.bernaferrari.calculator.ui.calculator.wordAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,6 +82,39 @@ class ComposeSmokeTest {
 
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { Dispatchers.resetMain() }
+
+
+    @Test fun wordAtSelectsWholeGroupedNumber() {
+        var layout: androidx.compose.ui.text.TextLayoutResult? = null
+        compose.setContent {
+            CalculatorTheme {
+                androidx.compose.material3.Text("1,234,567", onTextLayout = { layout = it })
+            }
+        }
+        compose.waitForIdle()
+        val l = layout!!
+        // A tap on any digit selects every group, commas included — not just one chunk.
+        for (index in listOf(0, 3, 5, 8)) {
+            val box = l.getBoundingBox(index)
+            val range = l.wordAt(box.center)
+            assertEquals(androidx.compose.ui.text.TextRange(0, 9), range, "tap at $index")
+        }
+    }
+
+    @Test fun wordAtSelectsThinSpaceAndZeroWidthGroups() {
+        var layout: androidx.compose.ui.text.TextLayoutResult? = null
+        val text = "1\u2009234\u2009567"
+        compose.setContent {
+            CalculatorTheme {
+                androidx.compose.material3.Text(text, onTextLayout = { layout = it })
+            }
+        }
+        compose.waitForIdle()
+        val l = layout!!
+        val box = l.getBoundingBox(4)
+        val range = l.wordAt(box.center)
+        assertEquals(androidx.compose.ui.text.TextRange(0, text.length), range)
+    }
 
     @Test fun keyCellFlickGestures() {
         var clicks = 0
@@ -137,6 +194,7 @@ class ComposeSmokeTest {
         vm.onInsertText("1+2")
         vm.onKey(Key.EQUALS)
         compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 5_000) { vm.state.value.resultShown }
         assertEquals("3", vm.state.value.text)
         compose.runOnIdle {
             assertEquals(1, vm.state.value.history.size)
@@ -153,6 +211,112 @@ class ComposeSmokeTest {
         compose.runOnIdle {
             assertEquals(1, vm.state.value.history.size)
         }
+    }
+
+    @Test fun focusedFlickKeySupportsKeyboardAndAccessibilityActions() {
+        var taps = 0
+        var flicks = 0
+        compose.setContent {
+            CalculatorTheme {
+                KeyCell(
+                    MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface,
+                    "2", rememberHaptics(enabled = { false }), onClick = { taps++ },
+                    modifier = Modifier.size(64.dp),
+                    down = Hint("√", "Square root") { flicks++ },
+                ) { androidx.compose.material3.Text("2") }
+            }
+        }
+        val key = compose.onNodeWithContentDescription("2")
+        key.performSemanticsAction(SemanticsActions.RequestFocus)
+        key.performKeyInput {
+            pressKey(HardwareKey.Enter)
+            keyDown(HardwareKey.ShiftLeft)
+            pressKey(HardwareKey.DirectionDown)
+            keyUp(HardwareKey.ShiftLeft)
+        }
+        val actions = key.fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        compose.runOnIdle {
+            assertEquals(1, taps)
+            assertEquals(1, flicks)
+            assertTrue(actions.single { it.label == "Square root" }.action())
+            assertEquals(2, flicks)
+        }
+    }
+
+    @Test fun compactGraphKeypadKeepsEveryKeyWithRoomToTap() {
+        var key: Key? = null
+        compose.setContent {
+            CalculatorTheme {
+                MainKeypad('.', rememberHaptics(enabled = { false }), false, { key = it }, {}, {},
+                    modifier = Modifier.size(256.dp, 228.dp), variable = true, compactGraphRows = true)
+            }
+        }
+        compose.onNodeWithContentDescription("2")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertEquals(Key.D2, key) }
+        compose.onNodeWithContentDescription("x").assertExists()
+    }
+
+    @Test fun pinnedToolIsOnTheToolbar() {
+        var opened = false
+        compose.setContent {
+            CalculatorTheme {
+                ToolActions(
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onOpenGraph = {}, onOpenConverter = {}, onOpenLibrary = {}, onOpenStatistics = {},
+                    onOpenHistory = {}, onOpenSettings = {}, onOpenProgrammer = { opened = true },
+                    pinnedTool = PinnedTool.PROGRAMMER,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Programmer").performClick()
+        compose.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test fun largeFontHidesCrowdedLabelsAndKeepsFlicks() {
+        var function: Key? = null
+        compose.setContent {
+            CalculatorTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    MainKeypad('.', rememberHaptics(enabled = { false }), false, {}, { function = it }, {},
+                        modifier = Modifier.size(360.dp, 435.dp), hints = FlickHints.LABELS)
+                }
+            }
+        }
+        compose.onNodeWithText("sin", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("7").performTouchInput { swipeUp(durationMillis = 100) }
+        compose.runOnIdle { assertEquals(Key.SIN, function) }
+    }
+
+    @Test fun statisticsTileTransfersAllDigits() {
+        var inserted = ""
+        compose.setContent {
+            CalculatorTheme {
+                Row {
+                    StatTile(Res.string.stats_sum, Decimal("12345678901"), DisplayFormatter(), false) { inserted = it }
+                }
+            }
+        }
+        compose.onNodeWithText(DisplayFormatter().number("12345678901")).assertExists()
+        compose.onNodeWithText("Sum").performClick()
+        compose.runOnIdle { assertEquals("12345678901", inserted) }
+    }
+
+    @Test fun expandedBitEditorFlipsTheSelectedBit() {
+        var flipped = -1
+        compose.setContent {
+            CalculatorTheme {
+                val editing = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                if (editing.value) BitEditor(0L, WordSize.BYTE, "DEC  0", { editing.value = false }) { flipped = it }
+                else BitGrid(0L, WordSize.BYTE) { editing.value = true }
+            }
+        }
+        compose.onNodeWithText("Edit bits").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Bit 7: 0")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertEquals(7, flipped) }
     }
 
     @Test fun graphFunctionRowsAndParameterSliders() {

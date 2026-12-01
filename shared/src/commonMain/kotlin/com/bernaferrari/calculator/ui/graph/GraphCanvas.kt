@@ -89,6 +89,8 @@ internal fun GraphCanvas(
     val currentLive by rememberUpdatedState(liveViewport)
     val currentOnViewport by rememberUpdatedState(onViewport)
     val currentPoints by rememberUpdatedState(points)
+    val currentOnTraceTick by rememberUpdatedState(onTraceTick)
+    val currentOnReset by rememberUpdatedState(onReset)
     // Moving on its own after the finger: a fling's glide, or the way home. A new touch stops it.
     val scope = rememberCoroutineScope()
     val motion = remember { arrayOfNulls<Job>(1) }
@@ -140,11 +142,13 @@ internal fun GraphCanvas(
                     var pinched = false
                     fun graphX(px: Float): Double {
                         val v = currentLive()
-                        return v.centerX + (px - size.width / 2f) * (v.span / size.width)
+                        val w = size.width.coerceAtLeast(1)
+                        return v.centerX + (px - w / 2f) * (v.span / w)
                     }
                     fun screenX(x: Double): Float {
                         val v = currentLive()
-                        return (size.width / 2f + (x - v.centerX) / (v.span / size.width)).toFloat()
+                        val w = size.width.coerceAtLeast(1)
+                        return (w / 2f + (x - v.centerX) / (v.span / w)).toFloat()
                     }
                     // Holding still for the long-press timeout starts a trace; moving first (or a
                     // second finger) means pan and zoom. Waiting with a timeout catches a finger
@@ -168,12 +172,12 @@ internal fun GraphCanvas(
                     fun traceAt(px: Float) {
                         val snap = currentPoints.filter { it.onActive }.minByOrNull { abs(screenX(it.point.x) - px) }
                             ?.takeIf { abs(screenX(it.point.x) - px) < 12.dp.toPx() }
-                        if (snap != null && snap != snappedTo) onTraceTick()
+                        if (snap != null && snap != snappedTo) currentOnTraceTick()
                         snappedTo = snap
                         traceX = snap?.point?.x ?: graphX(px)
                     }
                     if (tracing) {
-                        onTraceTick()
+                        currentOnTraceTick()
                         selected = null
                         traceAt(down.position.x)
                     }
@@ -211,10 +215,12 @@ internal fun GraphCanvas(
                         val zoom = event.calculateZoom()
                         val pan = event.calculatePan()
                         val v = currentLive()
-                        val unitsPerPx = v.span / size.width
-                        val centroid = event.calculateCentroid()
+                        val unitsPerPx = v.span / size.width.coerceAtLeast(1)
+                        val safeZoom = if (zoom.isFinite() && zoom > 0f) zoom else 1f
+                        val rawCentroid = event.calculateCentroid()
+                        val centroid = if (rawCentroid == Offset.Unspecified) Offset(size.width / 2f, size.height / 2f) else rawCentroid
                         // Zoom around the fingers: the point under them stays under them.
-                        val span = (v.span / zoom).coerceIn(1e-6, 1e8)
+                        val span = (v.span / safeZoom).coerceIn(1e-6, 1e8)
                         val focusX = v.centerX + (centroid.x - size.width / 2f) * unitsPerPx
                         val focusY = v.centerY - (centroid.y - size.height / 2f) * unitsPerPx
                         val ratio = span / v.span
@@ -235,7 +241,7 @@ internal fun GraphCanvas(
                 detectTapGestures(
                     onTap = { tap ->
                         val v = currentLive()
-                        val unitsPerPx = v.span / size.width
+                        val unitsPerPx = v.span / size.width.coerceAtLeast(1)
                         fun at(p: KeyPoint) = Offset(
                             (size.width / 2f + (p.x - v.centerX) / unitsPerPx).toFloat(),
                             (size.height / 2f - (p.y - v.centerY) / unitsPerPx).toFloat(),
@@ -244,14 +250,14 @@ internal fun GraphCanvas(
                             ?.takeIf { (at(it.point) - tap).getDistance() < 24.dp.toPx() }
                         traceX = null
                         selected = if (hit == selected) null else hit
-                        if (hit != null) onTraceTick()
+                        if (hit != null) currentOnTraceTick()
                     },
-                    onDoubleTap = { traceX = null; selected = null; onReset() },
+                    onDoubleTap = { traceX = null; selected = null; currentOnReset() },
                 )
             },
     ) {
         val v = state.viewport
-        val unitsPerPx = v.span / size.width
+        val unitsPerPx = v.span / size.width.coerceAtLeast(1f)
         val xMin = v.centerX - size.width / 2 * unitsPerPx
         val yMax = v.centerY + size.height / 2 * unitsPerPx
         fun sx(x: Double) = ((x - xMin) / unitsPerPx).toFloat()

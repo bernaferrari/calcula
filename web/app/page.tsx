@@ -4,7 +4,7 @@ import { GraphDemo } from "@/components/graph-demo";
 import { GitHubIcon, Mark } from "@/components/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const REPO = "https://github.com/bernaferrari/android-calculatorpp";
+const REPO = "https://github.com/bernaferrari/calcula";
 const RELEASES = `${REPO}/releases`;
 
 const FEATURES = [

@@ -33,6 +33,7 @@
     <string name="settings_clear_history">Effacer l’historique</string>
     <string name="show_history">Afficher l’historique</string>
     <string name="show_keypad">Afficher le clavier</string>
+    <string name="hide_keypad">Masquer le clavier</string>
     <string name="function_layer_description">Fonctions. Touchez pour une seule, touchez à nouveau ou maintenez pour les garder</string>
     <string name="history_empty">Aucun calcul pour l’instant</string>
     <string name="history_clear">Effacer</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">Renommer</string>
     <string name="settings_customize_keys">Personnaliser les touches</string>
     <string name="settings_customize_keys_summary">Choisissez ce que fait chaque touche et chaque glissement</string>
-    <string name="customize_hint">Touchez une touche pour choisir ce qu’elle fait, ou un libellé au-dessus ou en dessous pour ses glissements.</string>
+    <string name="customize_hint">Touchez une touche pour modifier ses actions au toucher et au balayage.</string>
     <string name="customize_reset">Réinitialiser</string>
     <string name="customize_none">Rien</string>
     <string name="customize_default">Par défaut : %1$s</string>
@@ -272,9 +273,16 @@
     <string name="programmer_hide_bits">Masquer les bits</string>
     <string name="programmer_bit_description">Bit %1$d : %2$d</string>
     <string name="gesture_help_title">Gestes des touches</string>
-    <string name="gesture_help_hint">Maintenez une touche pour voir ses fonctions.</string>
     <string name="gesture_help_body">Glissez vers le haut pour la fonction supérieure, ou vers le bas pour la fonction inférieure. Maintenez la touche pour voir les deux.\n\nGlissez la touche Effacer vers le haut pour annuler une modification, ou vers le bas pour la rétablir, en mode expression.\n\nTouchez l’aperçu du résultat pour le valider. Touchez deux fois l’expression pour sélectionner du texte et appliquer une fonction ou des parenthèses.\n\nChoisissez les libellés dans les paramètres pour voir les deux directions. Ce guide reste accessible dans les paramètres.</string>
     <string name="gesture_help_done">Compris</string>
     <string name="accessibility_back">Retour</string>
     <string name="accessibility_more_options">Plus d’options</string>
+    <string name="programmer_edit_bits">Modifier les bits</string>
+    <string name="stats_removed">Valeurs supprimées</string>
+    <string name="gesture_try_square_root">Glissez 2 vers le bas pour √</string>
+    <string name="gesture_dismiss_tip">Fermer le conseil de geste</string>
+    <string name="settings_pinned_tool">Outil épinglé</string>
+    <string name="settings_default_tools">Outils par défaut</string>
+    <string name="graph_adjust_parameters">Ajuster les paramètres</string>
+    <string name="gesture_keyboard_shortcuts">Avec un clavier physique, sélectionnez une touche et appuyez sur Maj + ↑ ou Maj + ↓ pour sa fonction secondaire.</string>
 </resources>

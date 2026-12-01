@@ -82,6 +82,27 @@ class DisplayFormatter(separators: Separators = systemSeparators()) {
                     // A graph's equation: spaced so both sides read on their own.
                     c == '=' -> emit(i, " = ", colors?.let { SpanStyle(color = it.operator) })
                     c in "()^" -> emit(i, c.toString(), colors?.let { SpanStyle(color = it.operator) })
+                    // A built-in call (`sin(`, `ceil(`, `exp(`): the whole name in the function color.
+                    Tokenizer.functionAt(raw, i)?.takeIf { it != "exp" || raw.getOrNull(i + it.length) == '(' } != null -> {
+                        val end = i + Tokenizer.functionAt(raw, i)!!.length
+                        for (j in i until end) {
+                            rawToDisplay[j] = length
+                            emit(j, raw[j].toString(), colors?.let { SpanStyle(color = it.function) })
+                        }
+                        i = end
+                        continue
+                    }
+                    // One of the person's own functions (`area(`, `tip(`): never split at e, x or a
+                    // parameter letter — but `xsin(x)` is a variable times sin, and `ab(x)` two parameters.
+                    isCustomFunctionRunAt(raw, i) -> {
+                        val end = functionRunEnd(raw, i)
+                        for (j in i until end) {
+                            rawToDisplay[j] = length
+                            emit(j, raw[j].toString(), colors?.let { SpanStyle(color = it.function) })
+                        }
+                        i = end
+                        continue
+                    }
                     // A graph's slider parameter standing alone (`a`, not the `a` of `abs(`).
                     c in Tokenizer.PARAMETERS && Tokenizer.functionAt(raw, i) == null -> emit(i, c.toString())
                     isNameChar(c) -> {
@@ -111,6 +132,32 @@ class DisplayFormatter(separators: Separators = systemSeparators()) {
 
     /** Function names (`sin`, `log`…) never contain `e`, `x` or `y`, so those always stand alone. */
     private fun isNameChar(c: Char) = c in 'a'..'z' && c != 'e' && c != 'x' && c != 'y'
+
+
+    /** The end of the letter run at [i], a trailing `⁻¹` or `₂` belonging to the same name. */
+    private fun functionRunEnd(raw: String, i: Int): Int {
+        var end = i
+        while (end < raw.length && raw[end] in 'a'..'z') end++
+        when {
+            raw.getOrNull(end) == '₂' -> end++
+            raw.getOrNull(end) == '⁻' && raw.getOrNull(end + 1) == '¹' -> end += 2
+        }
+        return end
+    }
+
+    /**
+     * A custom function's name opens at [i] — but not when it's really a variable multiplying a
+     * built-in (`xsin(x)`, `asin(x)`) or a run of nothing but variables and parameters (`ab(x)`).
+     */
+    private fun isCustomFunctionRunAt(raw: String, i: Int): Boolean {
+        if (raw[i] !in 'a'..'z') return false
+        if (!(i == 0 || raw[i - 1] !in 'a'..'z' || raw[i - 1] in "exyabcd")) return false
+        val end = functionRunEnd(raw, i)
+        if (end - i < 2 || raw.getOrNull(end) != '(') return false
+        if (raw[i] in "exyabcd" && Tokenizer.functionAt(raw, i + 1) != null) return false
+        if ((i until end).all { raw[it] in "exyabcd" }) return false
+        return true
+    }
 
     private companion object {
         val SUPERSCRIPT = mapOf(

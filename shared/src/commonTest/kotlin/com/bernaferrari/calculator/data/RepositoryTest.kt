@@ -4,6 +4,11 @@ import com.bernaferrari.calculator.platform.StringStore
 import com.bernaferrari.calculator.domain.model.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlin.test.*
 
 class MemoryStringStore : StringStore {
@@ -13,6 +18,36 @@ class MemoryStringStore : StringStore {
 }
 
 class RepositoryTest {
+    @Test fun sameTimestampRowsOrderByIdAndEveryTimestampIsWritten() = runTest {
+        val store = MemoryStringStore()
+        val repository = StoredHistoryRepository(store)
+        repository.insertCalculation(CalculationHistory(expression = "1+1", result = "2", timestamp = 1234L))
+        repository.insertCalculation(CalculationHistory(expression = "2+2", result = "4", timestamp = 1234L))
+        repository.insertCalculation(CalculationHistory(expression = "3+3", result = "6", timestamp = 1234L))
+        // Same-millisecond rows stay in insertion order, newest first: the allocated id breaks the tie.
+        assertEquals(listOf("6", "4", "2"), repository.getAllHistory().first().map { it.result })
+
+        // Undo/edit reinserts the middle row with its original id: it must not jump ahead.
+        val middle = repository.getAllHistory().first()[1]
+        repository.deleteCalculation(middle)
+        repository.insertCalculation(middle)
+        assertEquals(listOf("6", "4", "2"), repository.getAllHistory().first().map { it.result })
+
+        val reopened = StoredHistoryRepository(store)
+        assertEquals(listOf("6", "4", "2"), reopened.getAllHistory().first().map { it.result })
+        assertEquals("6", reopened.getRecentHistory(1).first().single().result)
+
+        // Every timestamp is written explicitly, while untouched optional defaults stay omitted.
+        val rows = Json.parseToJsonElement(store.get("history")!!).jsonArray
+        assertTrue(rows.all { it.jsonObject.getValue("timestamp").jsonPrimitive.long == 1234L && "approximate" !in it.jsonObject && "note" !in it.jsonObject }, rows.toString())
+
+        // A timestamp minted by the clock default at construction time is written too, even when
+        // encoding happens in the very same millisecond.
+        val newest = CalculationHistory(expression = "4+4", result = "8")
+        repository.insertCalculation(newest)
+        val row = Json.parseToJsonElement(store.get("history")!!).jsonArray.first { it.jsonObject["result"]!!.jsonPrimitive.content == "8" }
+        assertEquals(newest.timestamp, row.jsonObject.getValue("timestamp").jsonPrimitive.long)
+    }
     @Test fun deleteThenCalculateThenUndoKeepsBothEntries() = runTest {
         val store = MemoryStringStore()
         val repository = StoredHistoryRepository(store)

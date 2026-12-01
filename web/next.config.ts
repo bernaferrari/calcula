@@ -4,8 +4,8 @@ const isProd = process.env.NODE_ENV === "production";
 
 const nextConfig: NextConfig = {
   output: "export",
-  basePath: isProd ? "/android-calculatorpp" : "",
-  assetPrefix: isProd ? "/android-calculatorpp/" : "",
+  basePath: isProd ? "/calcula" : "",
+  assetPrefix: isProd ? "/calcula/" : "",
   images: {
     unoptimized: true,
   },

@@ -28,7 +28,7 @@ export function GraphDemo() {
     if (!playing) return;
     let last = performance.now();
     let frame = requestAnimationFrame(function tick(now) {
-      const dt = (now - last) / 1000;
+      const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       setA((v) => {
         let next = v + dir.current * 1.5 * dt;
@@ -91,7 +91,7 @@ function Slider({ name, value, min, max, onChange }: { name: string; value: numb
   return (
     <label className="flex items-center gap-3">
       <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft font-medium text-on-primary-soft">{name}</span>
-      <span className="w-14 tabular-nums">= {value.toFixed(1).replace("-", "−")}</span>
+      <span className="w-14 tabular-nums">= {(Math.abs(value) < 0.05 ? 0 : value).toFixed(1).replace("-", "−")}</span>
       <input
         type="range"
         className="slider flex-1"

@@ -44,13 +44,14 @@ enum class Screen { Calculator, Settings, Converter, About, Graph, Programmer, C
 fun AppNavigation(modifier: Modifier = Modifier) {
     val reduceMotion = com.bernaferrari.calculator.ui.calculator.LocalReduceMotion.current
     val backStack = rememberSaveable(
-        saver = listSaver(save = { stack -> stack.map { it.name } }, restore = { names -> mutableStateListOf(*names.map(Screen::valueOf).toTypedArray()) }),
+        saver = listSaver(save = { stack -> stack.map { it.name } }, restore = { names -> mutableStateListOf(*names.mapNotNull { runCatching { Screen.valueOf(it) }.getOrNull() }.ifEmpty { listOf(Screen.Calculator) }.toTypedArray()) }),
     ) { mutableStateListOf(Screen.Calculator) }
     val open: (Screen) -> Unit = { screen -> if (backStack.lastOrNull() != screen) backStack.add(screen) }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     // The calculator hands its current number to the converter, and the converter hands one back.
     var converterSeed by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingInsert by rememberSaveable { mutableStateOf<String?>(null) }
+    var replaceWithConversion by rememberSaveable { mutableStateOf(false) }
 
     SharedTransitionLayout(modifier) {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -64,9 +65,9 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                 sharedTransitionScope = this,
                 // The container transform carries the movement; the screens themselves only cross-fade.
                 // The screen underneath stays put while the container grows over it (and back).
-                transitionSpec = { fadeIn(tween(120)) togetherWith ExitTransition.KeepUntilTransitionsFinished },
-                popTransitionSpec = { EnterTransition.None togetherWith fadeOut(tween(200, delayMillis = 120)) },
-                predictivePopTransitionSpec = { fadeIn(tween(220)) togetherWith (if (reduceMotion) fadeOut(tween(220)) else fadeOut(tween(220)) + scaleOut(targetScale = 0.9f)) },
+                transitionSpec = { if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(120)) togetherWith ExitTransition.KeepUntilTransitionsFinished },
+                popTransitionSpec = { if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None else EnterTransition.None togetherWith fadeOut(tween(200, delayMillis = 120)) },
+                predictivePopTransitionSpec = { if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(220)) togetherWith (fadeOut(tween(220)) + scaleOut(targetScale = 0.9f)) },
                 entryProvider = entryProvider {
                     entry<Screen>(Screen.Calculator) {
                         CalculatorScreen(
@@ -77,7 +78,11 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                             onOpenProgrammer = { open(Screen.Programmer) },
                             onOpenStatistics = { open(Screen.Statistics) },
                             pendingInsert = pendingInsert,
-                            onInsertConsumed = { pendingInsert = null },
+                            replaceWithConversion = replaceWithConversion,
+                            onInsertConsumed = {
+                                pendingInsert = null
+                                replaceWithConversion = false
+                            },
                         )
                     }
                     entry<Screen>(Screen.Settings) {
@@ -110,7 +115,11 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                         ConverterScreen(
                             seed = converterSeed,
                             onNavigateBack = back,
-                            onUse = { value -> pendingInsert = value; back() },
+                            onUse = { value ->
+                                replaceWithConversion = converterSeed != null
+                                pendingInsert = value
+                                back()
+                            },
                         )
                     }
                 },

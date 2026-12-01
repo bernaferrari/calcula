@@ -110,6 +110,9 @@ import com.bernaferrari.calculator.ui.theme.availablePalettes
 import com.bernaferrari.calculator.ui.theme.paletteColorScheme
 import org.jetbrains.compose.resources.stringResource
 
+/** Whether settings rows buzz on selection: the person's own haptic feedback preference. */
+internal val LocalSettingsHaptics = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Where a row sits in its group: outer corners are generous, inner ones tight (Android 16 style). */
 enum class SegmentPosition { Only, First, Middle, Last }
 
@@ -235,6 +238,7 @@ fun <T> PictureChoiceRow(
     picture: @Composable (T) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val hapticsEnabled = LocalSettingsHaptics.current
     RowSurface(position) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             RowText(title, subtitle)
@@ -254,7 +258,7 @@ fun <T> PictureChoiceRow(
                             .weight(1f)
                             .selectable(selected = chosen, role = Role.RadioButton, interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 if (!chosen) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     onSelect(option)
                                 }
                             },
@@ -352,6 +356,7 @@ fun <T> LabeledChoice(title: String, options: List<T>, selected: T, label: @Comp
 @Composable
 private fun <T> SegmentedControl(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val hapticsEnabled = LocalSettingsHaptics.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val index = options.indexOf(selected).coerceAtLeast(0)
     val thumbAt by animateFloatAsState(
@@ -367,6 +372,7 @@ private fun <T> SegmentedControl(options: List<T>, selected: T, label: @Composab
             .fillMaxWidth()
             .height(48.dp)
             .drawBehind {
+                if (options.isEmpty()) return@drawBehind
                 val inset = 4.dp.toPx()
                 val gap = 3.dp.toPx()
                 val height = size.height - inset * 2
@@ -395,7 +401,7 @@ private fun <T> SegmentedControl(options: List<T>, selected: T, label: @Composab
                     .fillMaxHeight()
                     .selectable(selected = chosen, role = Role.RadioButton, interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         if (!chosen) {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onSelect(option)
                         }
                     },
@@ -521,7 +527,8 @@ fun StyleRow(position: SegmentPosition, palette: AppPalette, selected: ColorStyl
 @Composable
 private fun RowScope.StyleKeys(scheme: ColorScheme, selected: Boolean, description: String, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val ring by animateDpAsState(if (selected) 2.5.dp else 0.dp, motionSpec(spring(dampingRatio = Spring.DampingRatioMediumBouncy)), label = "ring")
+    val hapticsEnabled = LocalSettingsHaptics.current
+    val ring = animateDpAsState(if (selected) 2.5.dp else 0.dp, motionSpec(spring(dampingRatio = Spring.DampingRatioMediumBouncy)), label = "ring").value.coerceAtLeast(0.dp)
     val scale by animateFloatAsState(if (selected) 1f else 0.94f, motionSpec(spring(dampingRatio = Spring.DampingRatioMediumBouncy)), label = "scale")
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -533,7 +540,7 @@ private fun RowScope.StyleKeys(scheme: ColorScheme, selected: Boolean, descripti
             .semantics { contentDescription = description }
             .selectable(selected = selected, role = Role.RadioButton, interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 if (!selected) {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     onClick()
                 }
             },
@@ -588,6 +595,7 @@ private fun RowScope.StyleKeys(scheme: ColorScheme, selected: Boolean, descripti
 @Composable
 private fun PaletteSwatch(colors: List<Color>, selected: Boolean, description: String, onClick: () -> Unit, icon: ImageVector? = null, size: Dp = 48.dp) {
     val haptics = LocalHapticFeedback.current
+    val hapticsEnabled = LocalSettingsHaptics.current
     val interactions = remember { MutableInteractionSource() }
     val bouncy = motionSpec(spring<Dp>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     val corner by animateDpAsState(if (selected) size * 0.3f else size / 2, bouncy, label = "corner")
@@ -622,7 +630,7 @@ private fun PaletteSwatch(colors: List<Color>, selected: Boolean, description: S
             .semantics { contentDescription = description }
             .selectable(selected = selected, role = Role.RadioButton, interactionSource = interactions, indication = null) {
                 if (!selected) {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     onClick()
                 }
             }

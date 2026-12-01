@@ -2,7 +2,6 @@
 
 package com.bernaferrari.calculator.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
@@ -13,10 +12,10 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,6 +39,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -54,11 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,19 +75,23 @@ import com.bernaferrari.calculator.ui.calculator.slot
 import com.bernaferrari.calculator.ui.calculator.withFlicks
 import com.bernaferrari.calculator.ui.containerTransform
 import com.bernaferrari.calculator.ui.theme.GoogleSansFlex
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The keypad, drawn with every flick as a little tag above or below its key. Tap a tag to choose
- * what that flick does: any built-in function, a constant, one of your functions, or nothing.
+ * Pick a key, then choose which of its three actions to change.
  */
 @Composable
 fun CustomizeKeysScreen(onNavigateBack: () -> Unit, viewModel: SettingsViewModel = viewModel { SettingsViewModel() }) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val haptics = rememberHaptics(enabled = { prefs.hapticFeedback }, sounds = { prefs.soundEnabled })
     val decimal = prefs.decimalSeparator.separators().decimal
-    val defaults = remember(decimal, prefs.rpn) { keypadRows(decimal, rpn = prefs.rpn) }
-    val rows = defaults.withFlicks(FlickCatalog.resolve(prefs.flicks, prefs.functions))
+    val undoLabel = stringResource(Res.string.key_undo)
+    val redoLabel = stringResource(Res.string.key_redo)
+    val defaults = remember(decimal, prefs.rpn, undoLabel, redoLabel) { keypadRows(decimal, rpn = prefs.rpn, undo = undoLabel, redo = redoLabel) }
+    val resolvedFlicks = remember(prefs.flicks, prefs.functions) { FlickCatalog.resolve(prefs.flicks, prefs.functions) }
+    val rows = remember(defaults, resolvedFlicks) { defaults.withFlicks(resolvedFlicks) }
+    var selectedKey by remember { mutableStateOf<Pair<Spec, Spec>?>(null) }
     var picking by remember { mutableStateOf<Pair<Spec, Slot>?>(null) }
     var menu by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
@@ -128,21 +131,23 @@ fun CustomizeKeysScreen(onNavigateBack: () -> Unit, viewModel: SettingsViewModel
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val rowHeight = ((maxHeight - 56.dp) / rows.size).coerceIn(52.dp, 84.dp)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.widthIn(max = 520.dp).fillMaxSize().padding(12.dp),
+                    modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                        .verticalScroll(rememberScrollState()).padding(12.dp),
                 ) {
                     rows.forEachIndexed { r, row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(rowHeight).fillMaxWidth()) {
                             row.forEachIndexed { c, spec ->
                                 val original = defaults[r][c]
+                                val customized = listOf(original.tapSlot, original.slot(true), original.slot(false)).any { it in prefs.flicks }
                                 KeyTile(
                                     spec = spec,
-                                    changedTap = spec.tapSlot in prefs.flicks,
-                                    changedUp = spec.slot(true) in prefs.flicks,
-                                    changedDown = spec.slot(false) in prefs.flicks,
-                                    onPick = { slot -> haptics.tap(); picking = original to slot },
+                                    original = original,
+                                    customized = customized,
+                                    onClick = { haptics.tap(); selectedKey = original to spec },
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                 )
                             }
@@ -153,12 +158,21 @@ fun CustomizeKeysScreen(onNavigateBack: () -> Unit, viewModel: SettingsViewModel
         }
     }
 
+    selectedKey?.let { (original, current) ->
+        KeyActionsDialog(
+            original = original,
+            current = current,
+            onPick = { slot -> haptics.tap(); selectedKey = null; picking = original to slot },
+            onDismiss = { selectedKey = null },
+        )
+    }
+
     picking?.let { (spec, which) ->
         val slot = when (which) { Slot.Tap -> spec.tapSlot; Slot.Up -> spec.slot(true); Slot.Down -> spec.slot(false) }
         val defaultLabel = when (which) { Slot.Tap -> spec.label; Slot.Up -> spec.up?.label; Slot.Down -> spec.down?.label }
         FlickPicker(
             title = stringResource(
-                when (which) { Slot.Tap -> Res.string.customize_tap; Slot.Up -> Res.string.customize_flick_up; Slot.Down -> Res.string.customize_flick_down },
+                which.title,
                 spec.label,
             ),
             defaultLabel = defaultLabel,
@@ -179,7 +193,11 @@ fun CustomizeKeysScreen(onNavigateBack: () -> Unit, viewModel: SettingsViewModel
     }
 }
 
-internal enum class Slot { Tap, Up, Down }
+internal enum class Slot(val title: StringResource) {
+    Tap(Res.string.customize_tap),
+    Up(Res.string.customize_flick_up),
+    Down(Res.string.customize_flick_down),
+}
 
 /** A text field to paste an exported layout into; says so when the text isn't one. */
 @Composable
@@ -212,7 +230,7 @@ private fun ImportDialog(read: (String) -> Map<String, String>?, onImport: (Map<
 }
 
 @Composable
-private fun KeyTile(spec: Spec, changedTap: Boolean, changedUp: Boolean, changedDown: Boolean, onPick: (Slot) -> Unit, modifier: Modifier) {
+private fun KeyTile(spec: Spec, original: Spec, customized: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val container = when (spec.tone) {
         Tone.Digit -> colors.surfaceContainerHigh
@@ -226,49 +244,49 @@ private fun KeyTile(spec: Spec, changedTap: Boolean, changedUp: Boolean, changed
         else -> colors.onSurface
     }
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = container,
         contentColor = content,
-        // A changed tap gets the accent as a ring, so the key keeps its own color.
-        border = if (changedTap) BorderStroke(2.dp, colors.primary) else null,
+        border = if (customized) BorderStroke(2.dp, content.copy(alpha = 0.65f)) else null,
         modifier = modifier,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(4.dp)) {
-            FlickTag(spec.up?.label, changedUp) { onPick(Slot.Up) }
-            // The face itself: tap to choose what tapping the key does.
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(Slot.Tap) },
-            ) {
-                Text(
-                    if (spec.blank) "—" else spec.label,
-                    style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp),
-                    maxLines = 1,
-                    modifier = Modifier.alpha(if (spec.blank) 0.4f else 1f),
-                )
-            }
-            FlickTag(spec.down?.label, changedDown) { onPick(Slot.Down) }
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                if (spec.blank) original.label else spec.label,
+                style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 24.sp),
+                color = if (spec.blank) content.copy(alpha = 0.6f) else content,
+                maxLines = 1,
+            )
         }
     }
 }
 
-/** One flick on the diagram: its label, or a dash when it does nothing. Chosen ones carry the accent. */
 @Composable
-private fun FlickTag(label: String?, changed: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val background by animateColorAsState(if (changed) colors.primary else colors.surface.copy(alpha = 0.7f), label = "tag")
-    val ink = if (changed) colors.onPrimary else colors.onSurfaceVariant
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .height(24.dp)
-            .widthIn(min = 36.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .clickable(onClick = onClick),
-    ) {
-        Text(label ?: "—", style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 12.sp, fontWeight = FontWeight.Medium), color = ink, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
-    }
+private fun KeyActionsDialog(original: Spec, current: Spec, onPick: (Slot) -> Unit, onDismiss: () -> Unit) {
+    val none = stringResource(Res.string.customize_none)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_customize_keys)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Slot.entries.forEach { slot ->
+                    val action = when (slot) {
+                        Slot.Tap -> current.label.takeUnless { current.blank }
+                        Slot.Up -> current.up?.label
+                        Slot.Down -> current.down?.label
+                    }
+                    ListItem(
+                        headlineContent = { Text(stringResource(slot.title, original.label)) },
+                        supportingContent = { Text(action ?: none) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(role = Role.Button) { onPick(slot) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.function_cancel)) } },
+    )
 }
 
 @Composable

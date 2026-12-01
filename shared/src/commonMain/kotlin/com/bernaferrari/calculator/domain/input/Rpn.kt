@@ -2,6 +2,7 @@ package com.bernaferrari.calculator.domain.input
 
 import com.bernaferrari.calculator.domain.model.Notation
 import com.bernaferrari.calculator.domain.math.CalcEngine
+import com.bernaferrari.calculator.domain.math.toDecimalOrNull
 import com.bernaferrari.calculator.domain.math.CalcError
 import com.bernaferrari.calculator.domain.math.CalcException
 import com.bernaferrari.calculator.domain.math.Decimal
@@ -14,9 +15,9 @@ import com.bernaferrari.calculator.domain.model.AngleUnit
  * Reverse Polish entry, the HP way: numbers go on a stack, ↵ (the `=` key) pushes, operators take
  * their operands off the top. The stack has no fixed depth; X is the top and is what's shown big.
  */
-data class RpnState(
+internal data class RpnState(
     /** X first, then Y, Z, T… */
-    val stack: List<Decimal> = emptyList(),
+    val stack: List<CalcEngine.Value> = emptyList(),
     /** The number being typed into X, as typed (`12.`), or null when X holds a finished value. */
     val entry: String? = null,
     /** Whether typing a number pushes X up first: off right after ↵ and after clearing X. */
@@ -33,11 +34,22 @@ sealed interface RpnOutcome {
     data object None : RpnOutcome
     data object Cleared : RpnOutcome
     /** An operation ran: [expression] is how it reads in the expression language, for the tape. */
-    data class Evaluated(val expression: String, val result: String, val approximate: Boolean = false) : RpnOutcome
+    data class Evaluated(val expression: String, val result: String, val approximate: Boolean = false, val answerOperand: String? = null) : RpnOutcome
     data class Failed(val error: CalcError) : RpnOutcome
 }
 
-object Rpn {
+internal object Rpn {
+    private val zero = CalcEngine.Value(Decimal.ZERO)
+    fun storedNumber(value: CalcEngine.Value) = NumberFormatter.exact(value.displayValue).replace('−', '-')
+
+    fun storedOperand(value: CalcEngine.Value): String? =
+        if (value.exact) null else Editor.result(storedNumber(value), value.copy(tree = null)).saveAnswer()
+
+    fun restoreStack(numbers: List<String>, operands: List<String?>): List<CalcEngine.Value> =
+        numbers.mapIndexedNotNull { index, text ->
+            text.toDecimalOrNull()?.let { Editor(text).restoreAnswer(operands.getOrNull(index)).answer?.value ?: CalcEngine.Value(it) }
+        }
+
     fun requiresEvaluation(key: Key): Boolean = key in BINARY || key in UNARY ||
         key == Key.PERCENT || key == Key.E || key == Key.PI
 
@@ -50,8 +62,8 @@ object Rpn {
             Key.DOT -> typed(s, ".") to RpnOutcome.None
             Key.EQUALS -> {
                 val c = commit(s)
-                val x = c.stack.firstOrNull() ?: Decimal.ZERO
-                c.copy(stack = listOf(x) + c.stack.ifEmpty { listOf(Decimal.ZERO) }, lift = false) to RpnOutcome.None
+                val x = c.stack.firstOrNull() ?: zero
+                c.copy(stack = listOf(x) + c.stack.ifEmpty { listOf(zero) }, lift = false) to RpnOutcome.None
             }
             Key.CLEAR -> RpnState(angleUnit = s.angleUnit, decimalPlaces = s.decimalPlaces, notation = s.notation, functions = s.functions) to RpnOutcome.Cleared
             Key.DELETE -> delete(s) to RpnOutcome.None
@@ -61,13 +73,13 @@ object Rpn {
             Key.NEGATE -> negate(s) to RpnOutcome.None
             Key.PI -> push(s, "π", checkCancelled)
             Key.E -> push(s, "e", checkCancelled)
-            in BINARY -> binary(s, BINARY.getValue(key), checkCancelled)
-            in UNARY -> unary(s, UNARY.getValue(key), checkCancelled)
+            in BINARY -> run(commit(s), BINARY.getValue(key), 2, checkCancelled)
+            in UNARY -> run(commit(s), UNARY.getValue(key), 1, checkCancelled)
             Key.PERCENT -> {
                 // y × x%, keeping y: 200 ↵ 10 % gives 20 with 200 still there to add it to.
                 val c = commit(s)
-                val y = c.stack.getOrNull(1) ?: return c to RpnOutcome.None
-                run(c, "${text(y)}×${text(c.stack.firstOrNull() ?: Decimal.ZERO)}÷100", consumed = 1, checkCancelled)
+                if (c.stack.size < 2) return c to RpnOutcome.None
+                run(c, "Y×X÷100", consumed = 1, checkCancelled)
             }
             else -> s to RpnOutcome.None
         }
@@ -76,26 +88,31 @@ object Rpn {
     /** The library uses the same operation path as a keypad function. */
     fun applyFunction(state: RpnState, function: String, checkCancelled: () -> Unit = {}): Pair<RpnState, RpnOutcome> {
         val current = commit(state.copy(error = null))
-        val x = current.stack.firstOrNull() ?: Decimal.ZERO
-        return run(current, "$function(${text(x)})", consumed = 1, checkCancelled)
+        return run(current, "$function(X)", consumed = 1, checkCancelled)
     }
 
     /** Puts a number (a result from the tape, memory) on the stack. */
-    fun pushNumber(state: RpnState, number: String, checkCancelled: () -> Unit = {}): RpnState {
+    fun pushNumber(
+        state: RpnState,
+        number: String,
+        answer: String? = null,
+        checkCancelled: () -> Unit = {},
+        replaceX: Boolean = false,
+    ): RpnState {
         val value = try {
-            CalcEngine.evaluateValue(number, state.angleUnit, checkCancelled = checkCancelled, functions = state.functions).displayValue
+            Editor(number).restoreAnswer(answer).answer?.value ?: CalcEngine.evaluateValue(number, state.angleUnit, checkCancelled = checkCancelled, functions = state.functions)
         } catch (_: CalcException) {
             return state
         } catch (_: ArithmeticException) {
             return state
         }
         val c = commit(state)
-        val base = if (c.lift) c.stack else c.stack.drop(1)
+        val base = if (c.lift && !replaceX) c.stack else c.stack.drop(1)
         return c.copy(stack = listOf(value) + base, lift = true, error = null)
     }
 
     /** The finished value of X, for memory and the converter. */
-    fun x(state: RpnState): Decimal? = commit(state).stack.firstOrNull()
+    fun x(state: RpnState): CalcEngine.Value? = state.stack.firstOrNull()
 
     private fun typed(s: RpnState, c: String): RpnState {
         val entry = s.entry
@@ -119,10 +136,10 @@ object Rpn {
         if (entry == null) {
             // CLx: X becomes 0, and the next number takes its place.
             if (s.stack.isEmpty()) return s
-            return s.copy(stack = listOf(Decimal.ZERO) + s.stack.drop(1), lift = false)
+            return s.copy(stack = listOf(zero) + s.stack.drop(1), lift = false)
         }
         val next = entry.dropLast(1).let { if (it == "−") "" else it }
-        if (next.isEmpty()) return s.copy(stack = listOf(Decimal.ZERO) + s.stack.drop(1), entry = null, lift = false)
+        if (next.isEmpty()) return s.copy(stack = listOf(zero) + s.stack.drop(1), entry = null, lift = false)
         return s.copy(stack = listOf(parse(next)) + s.stack.drop(1), entry = next)
     }
 
@@ -134,35 +151,44 @@ object Rpn {
             return s.copy(stack = listOf(parse(next)) + s.stack.drop(1), entry = next)
         }
         val x = s.stack.firstOrNull() ?: return s
-        return s.copy(stack = listOf(x.negate()) + s.stack.drop(1))
+        return s.copy(stack = listOf(x.negate().copy(tree = null)) + s.stack.drop(1))
     }
 
     private fun push(s: RpnState, constant: String, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> {
         val c = commit(s)
         val base = if (c.lift) c.stack else c.stack.drop(1)
-        return c.copy(stack = listOf(CalcEngine.evaluateValue(constant, s.angleUnit, checkCancelled = checkCancelled).displayValue) + base, lift = true) to RpnOutcome.None
-    }
-
-    private fun binary(s: RpnState, template: String, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> {
-        val c = commit(s)
-        val x = c.stack.getOrElse(0) { Decimal.ZERO }
-        val y = c.stack.getOrElse(1) { Decimal.ZERO }
-        return run(c, template.replace("Y", text(y)).replace("X", text(x)), consumed = 2, checkCancelled)
-    }
-
-    private fun unary(s: RpnState, template: String, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> {
-        val c = commit(s)
-        val x = c.stack.getOrElse(0) { Decimal.ZERO }
-        return run(c, template.replace("X", text(x)), consumed = 1, checkCancelled)
+        return c.copy(stack = listOf(CalcEngine.evaluateValue(constant, s.angleUnit, checkCancelled = checkCancelled)) + base, lift = true) to RpnOutcome.None
     }
 
     /** Evaluates [expression] and replaces the [consumed] top values with its result. */
-    private fun run(c: RpnState, expression: String, consumed: Int, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> = try {
-        val value = CalcEngine.evaluateValue(expression, c.angleUnit, checkCancelled = checkCancelled, functions = c.functions)
+    private fun run(c: RpnState, template: String, consumed: Int, checkCancelled: () -> Unit): Pair<RpnState, RpnOutcome> = try {
+        val x = c.stack.getOrElse(0) { zero }
+        val y = c.stack.getOrElse(1) { zero }
+        val operands = mutableListOf<AnswerOperand>()
+        val expression = buildString {
+            for (symbol in template) {
+                if (symbol != 'X' && symbol != 'Y') {
+                    append(symbol)
+                    continue
+                }
+                val operand = if (symbol == 'X') x else y
+                val label = Calculator.formatResult(operand.displayValue, c.decimalPlaces, c.notation)
+                val negative = label.startsWith('−')
+                if (negative) append('(')
+                val start = length
+                append(label)
+                if (!operand.exact || label.replace('−', '-').toDecimalOrNull() != operand.v) {
+                    operands += AnswerOperand(start, length, operand)
+                }
+                if (negative) append(')')
+            }
+        }
+        val editor = Editor(expression, operands = operands)
+        val value = editor.evaluate(expression, c.angleUnit, checkCancelled, functions = c.functions)
         val result = Calculator.formatResult(value.displayValue, c.decimalPlaces, c.notation)
-        val shown = Decimal(result.replace('−', '-'))
+        val shown = result.replace('−', '-').toDecimalOrNull() ?: value.displayValue
         val approximate = !value.provenExact || !value.exact || shown != value.v
-        c.copy(stack = listOf(shown) + c.stack.drop(consumed), lift = true) to RpnOutcome.Evaluated(expression, result, approximate)
+        c.copy(stack = listOf(value) + c.stack.drop(consumed), lift = true) to RpnOutcome.Evaluated(expression, result, approximate, editor.saveAnswer())
     } catch (e: CalcException) {
         c.copy(error = e.error) to RpnOutcome.Failed(e.error)
     } catch (e: ArithmeticException) {
@@ -172,17 +198,11 @@ object Rpn {
     /** Ends typing: X keeps the value it shows. */
     private fun commit(s: RpnState): RpnState = if (s.entry == null) s else s.copy(entry = null, lift = true)
 
-    private fun swap(stack: List<Decimal>): List<Decimal> =
+    private fun swap(stack: List<CalcEngine.Value>): List<CalcEngine.Value> =
         if (stack.size < 2) stack else listOf(stack[1], stack[0]) + stack.drop(2)
 
-    private fun parse(text: String): Decimal =
-        Decimal(text.replace('−', '-').let { if (it.endsWith(".")) it.dropLast(1) else it }.ifEmpty { "0" }.let { if (it == "-") "0" else it })
-
-    /** Exact, compact operand text, with negatives parenthesized. */
-    private fun text(d: Decimal): String {
-        val plain = NumberFormatter.exact(d)
-        return if (plain.startsWith("−")) "($plain)" else plain
-    }
+    private fun parse(text: String): CalcEngine.Value =
+        CalcEngine.Value(Decimal(text.replace('−', '-').let { if (it.endsWith(".")) it.dropLast(1) else it }.ifEmpty { "0" }.let { if (it == "-") "0" else it }))
 
     private val DIGITS = mapOf(
         Key.D0 to "0", Key.D1 to "1", Key.D2 to "2", Key.D3 to "3", Key.D4 to "4",

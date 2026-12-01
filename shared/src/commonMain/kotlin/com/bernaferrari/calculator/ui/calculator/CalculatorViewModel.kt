@@ -1,5 +1,7 @@
 package com.bernaferrari.calculator.ui.calculator
+import com.bernaferrari.calculator.domain.model.PinnedTool
 
+import com.bernaferrari.calculator.domain.math.toDecimalOrNull
 import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.domain.model.Memory
 import com.bernaferrari.calculator.domain.model.Notation
@@ -76,6 +78,7 @@ data class CalculatorUiState(
     val showHistory: Boolean = true,
     val flickHints: FlickHints = UserPreferences().hints,
     val swipeHintSeen: Boolean = true,
+    val pinnedTool: PinnedTool? = null,
     val keypadScale: Float = 1f,
     val decimalSeparator: DecimalSeparator = DecimalSeparator.AUTO,
     /** Bumps on every `=` and clear, so the display can animate the hand-off. */
@@ -90,7 +93,7 @@ data class CalculatorUiState(
     /** What the first memory holds, or null; the memory keys work on it. */
     val memory: String? = null,
     val memories: List<Memory> = emptyList(),
-    /** There's a number on screen worth storing (not nothing, not zero): M+, M− and Keep light up. */
+    /** M+, M− and Keep light up when a value is available. */
     val canStore: Boolean = false,
     val functions: List<UserFunction> = emptyList(),
     /** True while a "more digits" refinement is running. */
@@ -135,7 +138,8 @@ class CalculatorViewModel(
     private val extended = MutableStateFlow(ExtendedDisplay())
     private val rpn = MutableStateFlow(
         RpnState(
-            stack = savedState.get<Array<String>>("rpn_stack")?.map { Decimal(it) }.orEmpty(),
+            stack = Rpn.restoreStack(savedState.get<Array<String>>("rpn_stack")?.toList().orEmpty(),
+                savedState.get<Array<String>>("rpn_operands")?.toList().orEmpty()),
             entry = savedState["rpn_entry"],
             lift = savedState["rpn_lift"] ?: true,
         ),
@@ -193,11 +197,22 @@ class CalculatorViewModel(
     private val prefs = preferences.getUserPreferences()
     private val settings = prefs.stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
+    // resolve() walks every slot on every call; the answer only changes with the inputs.
+    private val resolveFlicks: (Map<String, String>, List<UserFunction>) -> Map<String, CustomFlick?> = run {
+        var key: Pair<Map<String, String>, List<UserFunction>>? = null
+        var value: Map<String, CustomFlick?> = emptyMap()
+        val resolve = { flicks: Map<String, String>, functions: List<UserFunction> ->
+            val k = flicks to functions
+            if (k == key) value else FlickCatalog.resolve(flicks, functions).also { key = k; value = it }
+        }
+        resolve
+    }
+
     private data class Quad(val calc: CalcState, val rpn: RpnState, val extended: ExtendedDisplay, val inert: Set<Key>)
 
     val state: StateFlow<CalculatorUiState> = combine(
         combine(calc, rpn, steps, extended, inertBase) { a, b, _, digits, inert -> Quad(a, b, digits, inert) },
-        preview, historyRepository.getRecentHistory(limit = 200), prefs, generation,
+        preview, historyRepository.getAllHistory(), prefs, generation,
     ) { (calc, rpn, extended, inertBase), (previewInput, previewResult), history, prefs, generation ->
         val preview = previewResult.takeIf { !calc.resultShown && previewInput == calc.previewInput() }
         CalculatorUiState(
@@ -221,6 +236,7 @@ class CalculatorViewModel(
             showHistory = prefs.showHistory,
             flickHints = prefs.hints,
             swipeHintSeen = prefs.swipeHintSeen,
+            pinnedTool = prefs.pinnedTool,
             keypadScale = prefs.keypadScale,
             decimalSeparator = prefs.decimalSeparator,
             generation = generation,
@@ -231,11 +247,11 @@ class CalculatorViewModel(
             memoryKeys = prefs.memoryKeys,
             memory = prefs.memories.firstOrNull()?.value,
             memories = prefs.memories,
-            canStore = storable(calc, rpn, preview?.text, prefs.rpn, prefs.functions),
+            canStore = storable(calc, rpn, preview, prefs.rpn),
             functions = prefs.functions,
-            flicks = FlickCatalog.resolve(prefs.flicks, prefs.functions),
+            flicks = resolveFlicks(prefs.flicks, prefs.functions),
             rpn = prefs.rpn,
-            stack = rpn.stack.mapIndexed { i, v -> if (i == 0 && rpn.entry != null) rpn.entry else Calculator.formatResult(v, prefs.decimalPlaces, prefs.notation) },
+            stack = rpn.stack.mapIndexed { i, v -> if (i == 0 && rpn.entry != null) rpn.entry else Calculator.formatResult(v.displayValue, prefs.decimalPlaces, prefs.notation) },
             entering = rpn.entry != null,
         ).let { if (prefs.rpn) it.copy(error = rpn.error) else it }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalculatorUiState(text = calc.value.editor.text))
@@ -394,7 +410,7 @@ class CalculatorViewModel(
                 pendingCalculations++
                 saveUsage()
                 generation.update { it + 1 }
-                viewModelScope.launch {
+                persistenceScope.launch {
                     historyRepository.insertCalculation(
                         CalculationHistory(expression = outcome.expression, result = outcome.result, answerOperand = outcome.answerOperand,
                             approximate = outcome.approximate, resultOperand = next.editor.saveAnswer(),
@@ -434,10 +450,13 @@ class CalculatorViewModel(
     private fun onRpnOutcome(next: RpnState, outcome: RpnOutcome) {
         setRpnState(next)
         when (outcome) {
-            is RpnOutcome.Evaluated -> viewModelScope.launch {
+            is RpnOutcome.Evaluated -> {
                 pendingCalculations++
                 saveUsage()
-                historyRepository.insertCalculation(CalculationHistory(expression = outcome.expression, result = outcome.result, approximate = outcome.approximate))
+                persistenceScope.launch {
+                    historyRepository.insertCalculation(CalculationHistory(expression = outcome.expression, result = outcome.result, approximate = outcome.approximate,
+                        answerOperand = outcome.answerOperand, resultOperand = next.stack.firstOrNull()?.let { Editor.result(outcome.result, it).saveAnswer() }))
+                }
             }
             is RpnOutcome.Failed -> _events.tryEmit(Outcome.Failed(outcome.error))
             RpnOutcome.Cleared -> _events.tryEmit(Outcome.Cleared)
@@ -454,43 +473,75 @@ class CalculatorViewModel(
         val first = memories.firstOrNull()
         when (op) {
             MemoryOp.CLEAR -> updateMemories { it.drop(1) }
-            MemoryOp.RECALL -> if (first != null) insertNumber(first.value)
+            MemoryOp.RECALL -> first?.let(::recallMemory)
             MemoryOp.ADD, MemoryOp.SUBTRACT -> viewModelScope.launch {
                 val value = currentValue() ?: return@launch
-                preferences.update { prefs ->
-                    val memory = prefs.memories.firstOrNull()
-                    val base = memory?.value?.let { CalcEngine.evaluateOrNull(it) } ?: Decimal.ZERO
-                    val sum = Calculator.formatResult(if (op == MemoryOp.ADD) base.add(value) else base.subtract(value), AUTO_DECIMALS)
-                    prefs.copy(memories = listOf(Memory(sum, memory?.label)) + prefs.memories.drop(1))
+                persistenceScope.launch {
+                    preferences.update { prefs ->
+                        val memory = prefs.memories.firstOrNull()
+                        val base = memory?.let {
+                            Editor(it.value).restoreAnswer(it.operand).answer?.value ?: parseValue(it.value)
+                                ?: CalcEngine.evaluateOrNull(it.value)?.let { decimal -> CalcEngine.Value(decimal) }
+                        }
+                            ?: CalcEngine.Value(Decimal.ZERO)
+                        val addend = if (op == MemoryOp.ADD) value else value.negate()
+                        val sum = if (base.exact && addend.exact) CalcEngine.Value(base.v.add(addend.v))
+                            else base.add(addend, CalcEngine.MC)
+                        prefs.copy(memories = listOf(memoryOf(sum, memory?.label)) + prefs.memories.drop(1))
+                    }
                 }
             }
         }
     }
 
-    private fun storable(calc: CalcState, rpn: RpnState, preview: String?, rpnMode: Boolean, functions: List<UserFunction> = emptyList()): Boolean {
-        val value = if (rpnMode) Rpn.x(rpn) else {
-            val text = calc.editor.text
-            val shown = when {
-                calc.resultShown -> text
-                preview != null -> preview
-                text.isNotEmpty() && Calculator.isPlainNumber(text) -> text
-                else -> null
-            }
-            shown?.let { CalcEngine.evaluateOrNull(it, functions = functions) }
-        }
-        return value != null && value.signum() != 0
+    private fun storable(calc: CalcState, rpn: RpnState, preview: NumericDisplay?, rpnMode: Boolean): Boolean =
+        if (rpnMode) Rpn.x(rpn) != null else directValue(calc) != null || preview != null
+
+    private fun parseValue(text: String): CalcEngine.Value? =
+        text.replace('−', '-').toDecimalOrNull()?.let { CalcEngine.Value(it) }
+
+    private fun directValue(state: CalcState): CalcEngine.Value? {
+        val editor = state.editor
+        return editor.answer?.takeIf { it.start == 0 && it.end == editor.text.length }?.value
+            ?: parseValue(editor.text)
+    }
+
+    internal suspend fun numberForConverter(): String? {
+        evaluation?.join()
+        if (settings.value.rpn) return Rpn.x(rpn.value)?.displayValue?.let(NumberFormatter::exact)
+        val snapshot = calc.value
+        directValue(snapshot)?.let { return NumberFormatter.exact(it.displayValue) }
+        if (snapshot.editor.isEmpty) return null
+        return withContext(evaluationDispatcher) {
+            CalculatorWork.preview(
+                snapshot.editor, snapshot.angleUnit, AUTO_DECIMALS, Notation.NORMAL, snapshot.functions,
+                timeBudgetMillis = CalcEngine.EVALUATION_BUDGET_MILLIS,
+            )
+        }?.unrounded
+    }
+
+    private fun memoryOf(value: CalcEngine.Value, label: String? = null): Memory {
+        val shortExact = value.exact && value.v.stripTrailingZeros().precision() <= 24
+        val text = if (shortExact) NumberFormatter.exact(value.v) else NumberFormatter.format(value.displayValue)
+        val operand = if (shortExact) null else Editor.result(text, value).saveAnswer()
+        return Memory(text, label, operand)
     }
 
     /** Keeps what's on screen as a memory of its own, at the end of the list. */
     fun onStoreMemory() {
         viewModelScope.launch {
             val value = currentValue() ?: return@launch
-            val memory = Memory(Calculator.formatResult(value, AUTO_DECIMALS))
-            preferences.update { it.copy(memories = it.memories + memory) }
+            val memory = memoryOf(value)
+            persistenceScope.launch { preferences.update { it.copy(memories = it.memories + memory) } }
         }
     }
 
-    fun onRecallMemory(index: Int) { settings.value.memories.getOrNull(index)?.let { insertNumber(it.value) } }
+    fun onRecallMemory(index: Int) { settings.value.memories.getOrNull(index)?.let(::recallMemory) }
+
+    private fun recallMemory(memory: Memory) {
+        if (settings.value.rpn) startRpnWork(CalculatorWork.RpnOperation.Insert(memory.value, memory.operand))
+        else setState(Calculator.insertNumber(calc.value, memory.value, memory.operand))
+    }
 
     fun onDeleteMemory(index: Int) = updateMemories { list -> list.filterIndexed { i, _ -> i != index } }
 
@@ -501,11 +552,11 @@ class CalculatorViewModel(
 
     /** Adds a function of the person's own, or replaces the one with that name. */
     fun onSaveFunction(function: UserFunction) {
-        viewModelScope.launch { preferences.update { p -> p.copy(functions = p.functions.filter { it.name != function.name } + function) } }
+        persistenceScope.launch { preferences.update { p -> p.copy(functions = p.functions.filter { it.name != function.name } + function) } }
     }
 
     fun onDeleteFunction(name: String) {
-        viewModelScope.launch { preferences.update { p -> p.copy(functions = p.functions.filter { it.name != name }) } }
+        persistenceScope.launch { preferences.update { p -> p.copy(functions = p.functions.filter { it.name != name }) } }
     }
 
     /** Drops a constant's value or a function call at the cursor. */
@@ -519,25 +570,24 @@ class CalculatorViewModel(
         setState(Calculator.insertText(calc.value, text))
     }
 
-    private suspend fun currentValue(): Decimal? {
+    private suspend fun currentValue(): CalcEngine.Value? {
         evaluation?.join()
         if (settings.value.rpn) return Rpn.x(rpn.value)
-        val c = calc.value
-        if (!c.resultShown && !Calculator.isPlainNumber(c.editor.text)) {
-            onKey(Key.EQUALS)
-            evaluation?.join()
-            if (!calc.value.resultShown) return null
-        }
-        val editor = calc.value.editor
-        return editor.answer?.value?.v ?: CalcEngine.evaluateOrNull(editor.text.ifEmpty { return null }, functions = settings.value.functions)
+        val current = calc.value
+        directValue(current)?.let { return it }
+        if (current.editor.isEmpty) return null
+        onKey(Key.EQUALS)
+        evaluation?.join()
+        return directValue(calc.value).takeIf { calc.value.resultShown }
     }
 
     /** Memory edits apply on top of the latest stored list, so back-to-back ones never clobber each other. */
     private fun updateMemories(change: (List<Memory>) -> List<Memory>) =
-        viewModelScope.launch { preferences.update { it.copy(memories = change(it.memories)) } }
+        persistenceScope.launch { preferences.update { it.copy(memories = change(it.memories)) } }
 
     /** A function picked by a flick or from the ƒ layer. */
     fun onSwipeKey(key: Key) {
+        if (key == Key.SQRT && !settings.value.swipeHintSeen) onSwipeHintSeen()
         pendingFlicks++
         onKey(key)
     }
@@ -572,10 +622,17 @@ class CalculatorViewModel(
     }
 
     /** Tapping an entry on the tape drops its result where the cursor is. */
-    fun onUseResult(entry: CalculationHistory) = insertNumber(entry.result)
+    fun onUseResult(entry: CalculationHistory) {
+        if (settings.value.rpn) {
+            val number = if (entry.resultOperand == null) entry.exactResult?.replace('⁄', '÷') ?: entry.result else entry.result
+            startRpnWork(CalculatorWork.RpnOperation.Insert(number, entry.resultOperand))
+        }
+        else setState(Calculator.insertHistoryResult(calc.value, entry))
+    }
 
     /** Brings an old calculation back for editing. */
     fun onEditExpression(entry: CalculationHistory) {
+        if (settings.value.rpn) return
         val originalTree = Editor(entry.result).restoreAnswer(entry.resultOperand).answer?.value?.tree
         val editor = Editor(entry.expression).restoreAnswer(entry.answerOperand).copy(savedExpression = originalTree?.let(Expression::save))
         setState(calc.value.copy(editor = editor, selection = null, resultShown = false, error = null))
@@ -586,48 +643,52 @@ class CalculatorViewModel(
     /** Entries just removed from the tape, so the screen can offer to undo. */
     val removed: SharedFlow<List<CalculationHistory>> = _removed
 
-    fun onSwipeHintSeen() { viewModelScope.launch { preferences.markSwipeHintSeen() } }
+    fun onSwipeHintSeen() { persistenceScope.launch { preferences.markSwipeHintSeen() } }
 
     fun onKeypadScale(scale: Float) {
-        viewModelScope.launch { preferences.updateKeypadScale(scale) }
+        persistenceScope.launch { preferences.updateKeypadScale(scale) }
     }
 
     fun onNote(entry: CalculationHistory, note: String) {
-        viewModelScope.launch { historyRepository.insertCalculation(entry.copy(note = note.trim().ifEmpty { null })) }
+        persistenceScope.launch { historyRepository.insertCalculation(entry.copy(note = note.trim().ifEmpty { null })) }
     }
 
     fun onDeleteEntry(entry: CalculationHistory) {
-        viewModelScope.launch {
+        persistenceScope.launch {
             historyRepository.deleteCalculation(entry)
-            _removed.emit(listOf(entry))
+            _removed.tryEmit(listOf(entry))
         }
     }
 
     suspend fun historyForExport(): List<CalculationHistory> = historyRepository.getAllHistory().first()
 
     fun onClearHistory() {
-        viewModelScope.launch {
+        persistenceScope.launch {
             val everything = historyRepository.getAllHistory().first()
             if (everything.isEmpty()) return@launch
             historyRepository.clearAllHistory()
-            _removed.emit(everything)
+            _removed.tryEmit(everything)
         }
     }
 
     fun onRestore(entries: List<CalculationHistory>) {
-        viewModelScope.launch { entries.forEach { historyRepository.insertCalculation(it) } }
+        persistenceScope.launch { entries.forEach { historyRepository.insertCalculation(it) } }
     }
 
     fun onToggleAngleUnit() {
         val next = if (calc.value.angleUnit == AngleUnit.DEGREES) AngleUnit.RADIANS else AngleUnit.DEGREES
         calc.update { it.copy(angleUnit = next) }
-        viewModelScope.launch { preferences.updateAngleUnit(next) }
+        persistenceScope.launch { preferences.updateAngleUnit(next) }
     }
 
-    /** A number coming back from the converter, dropped in at the cursor. */
-    fun insertNumber(number: String) {
-        if (settings.value.rpn) startRpnWork(CalculatorWork.RpnOperation.Insert(number))
-        else setState(Calculator.insertNumber(calc.value, number))
+    fun insertNumber(number: String, replaceCurrent: Boolean = false) {
+        if (settings.value.rpn) {
+            startRpnWork(CalculatorWork.RpnOperation.Insert(number, replaceX = replaceCurrent))
+        } else if (replaceCurrent) {
+            onReplace(0, calc.value.editor.text.length, number)
+        } else {
+            setState(Calculator.insertNumber(calc.value, number))
+        }
     }
 
     fun loadExpression(expression: String) {
@@ -664,7 +725,8 @@ class CalculatorViewModel(
 
     private fun setRpnState(next: RpnState) {
         rpn.value = next
-        savedState["rpn_stack"] = next.stack.map { NumberFormatter.exact(it).replace('−', '-') }.toTypedArray()
+        savedState["rpn_stack"] = next.stack.map(Rpn::storedNumber).toTypedArray()
+        savedState["rpn_operands"] = next.stack.map { Rpn.storedOperand(it).orEmpty() }.toTypedArray()
         savedState["rpn_entry"] = next.entry
         savedState["rpn_lift"] = next.lift
     }

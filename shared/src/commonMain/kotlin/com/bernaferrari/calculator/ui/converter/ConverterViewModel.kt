@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
+private fun formatConversion(value: Decimal): String {
+    // Keep short terminating conversions exact, including integers entered on the keypad.
+    val digits = value.stripTrailingZeros().precision()
+    return NumberFormatter.format(value, significantDigits = if (digits <= 15) digits else 12)
+}
+
 data class ConverterState(
     val category: Category,
     val top: MeasureUnit,
@@ -21,20 +27,40 @@ data class ConverterState(
     val input: String,
     /** True when the top row is the one being typed into. */
     val topActive: Boolean = true,
+    /** Unrounded value of a result carried into the input row. Cleared when the user edits it. */
+    val carriedInput: String? = null,
+    /** Value of the other row before focus switched, so reversing focus needs no second conversion. */
+    val carriedOutput: String? = null,
 ) {
-    private val inputValue: Decimal? get() = input.replace('−', '-').removeSuffix(".").takeIf { it.isNotEmpty() && it != "-" }?.toDecimalOrNull()
+    internal val inputValue: Decimal? get() = decimalValue(carriedInput ?: input)
+
+    internal val converted: Decimal?
+        get() {
+            carriedOutput?.let(::decimalValue)?.let { return it }
+            val value = inputValue ?: return null
+            val (from, to) = if (topActive) top to bottom else bottom to top
+            return Units.convert(value, from, to)
+        }
 
     /** The other row's value, formatted for display; empty while nothing is typed. */
-    val output: String
-        get() {
-            val value = inputValue ?: return ""
-            val (from, to) = if (topActive) top to bottom else bottom to top
-            return NumberFormatter.format(Units.convert(value, from, to), significantDigits = 12)
+    val output: String get() = result?.text.orEmpty()
+
+    internal val result: ConversionResult?
+        get() = converted?.let { value ->
+            val text = formatConversion(value)
+            ConversionResult(text, decimalValue(text) != value)
         }
+
+    internal val valueForCalculator: String? get() = converted?.let(NumberFormatter::exact)
 
     val topText: String get() = if (topActive) input else output
     val bottomText: String get() = if (topActive) output else input
+
+    private fun decimalValue(text: String): Decimal? =
+        text.replace('−', '-').removeSuffix(".").toDecimalOrNull()
 }
+
+internal data class ConversionResult(val text: String, val approximate: Boolean)
 
 class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
     private val _state = MutableStateFlow(restore())
@@ -44,16 +70,17 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         if (category == _state.value.category) return
         val (top, bottom) = Units.defaults(category)
         // The number stays; only what it means changes.
-        set(ConverterState(category, top, bottom, input = _state.value.input.ifEmpty { "1" }, topActive = _state.value.topActive))
+        val current = _state.value
+        set(current.copy(category = category, top = top, bottom = bottom, input = current.input.ifEmpty { "1" }, carriedOutput = null))
     }
 
     fun onUnit(top: Boolean, unit: MeasureUnit) = _state.update {
         when {
             // Picking the unit the other row already shows just swaps them.
-            top && unit == it.bottom -> it.copy(top = it.bottom, bottom = it.top)
-            !top && unit == it.top -> it.copy(top = it.bottom, bottom = it.top)
-            top -> it.copy(top = unit)
-            else -> it.copy(bottom = unit)
+            unit == (if (top) it.top else it.bottom) -> it
+            unit == (if (top) it.bottom else it.top) -> it.copy(top = it.bottom, bottom = it.top, carriedOutput = null)
+            top -> it.copy(top = unit, carriedOutput = null)
+            else -> it.copy(bottom = unit, carriedOutput = null)
         }
     }.also { persist() }
 
@@ -61,21 +88,28 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
     fun seed(value: String) {
         if (saved.get<String>("seed") == value) return
         saved["seed"] = value
-        set(_state.value.copy(input = value, topActive = true))
+        val seed = value.replace('−', '-').toDecimalOrNull() ?: return
+        set(_state.value.copy(input = formatConversion(seed), topActive = true, carriedInput = value, carriedOutput = null))
     }
 
-    fun onSwap() = set(_state.value.let { it.copy(top = it.bottom, bottom = it.top) })
+    fun onSwap() = set(_state.value.let { it.copy(top = it.bottom, bottom = it.top, carriedOutput = null) })
 
     /** Tapping the other row makes it the input, carrying its current value over. */
     fun onActivate(top: Boolean) {
         val s = _state.value
         if (s.topActive == top) return
-        val carried = if (top) s.topText else s.bottomText
-        set(s.copy(topActive = top, input = carried))
+        val converted = s.converted
+        set(s.copy(
+            topActive = top,
+            input = converted?.let(::formatConversion).orEmpty(),
+            carriedInput = converted?.let(NumberFormatter::exact),
+            carriedOutput = s.inputValue?.let(NumberFormatter::exact),
+        ))
     }
 
     fun onDigit(digit: Char) = edit { input ->
         when {
+            'E' in input || 'e' in input -> digit.toString() // an unexpandable exponent can't take more digits; start over
             input == "0" -> digit.toString()
             input == "−0" -> "−$digit"
             input.count { it.isDigit() } >= 15 -> input
@@ -83,9 +117,9 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         }
     }
 
-    fun onDecimal() = edit { if ('.' in it) it else if (it.isEmpty() || it == "−") "${it}0." else "$it." }
+    fun onDecimal() = edit { if ('E' in it || 'e' in it) "0." else if ('.' in it) it else if (it.isEmpty() || it == "−") "${it}0." else "$it." }
 
-    fun onDelete() = edit { it.dropLast(1) }
+    fun onDelete() = edit { if ('E' in it || 'e' in it) "" else it.dropLast(1) }
 
     fun onClear() = edit { "" }
 
@@ -95,10 +129,18 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
     private fun editable(text: String): String =
         if ('E' in text || 'e' in text) {
             val decimal = text.replace('−', '-').toDecimalOrNull()?.stripTrailingZeros()
-            if (decimal != null && decimal.scale in -30..30) decimal.toPlainString().replace('-', '−') else text
+            if (decimal != null && decimal.scale in -15..15) {
+                val plain = decimal.toPlainString()
+                if (plain.count { it.isDigit() } <= 15) plain.replace('-', '−') else text
+            } else text
         } else text
 
-    private fun edit(change: (String) -> String) = set(_state.value.let { it.copy(input = change(editable(it.input))) })
+    private fun edit(change: (String) -> String) {
+        val current = _state.value
+        val before = editable(current.input)
+        val after = change(before)
+        if (after != before) set(current.copy(input = after, carriedInput = null, carriedOutput = null))
+    }
 
     private fun set(state: ConverterState) {
         _state.value = state
@@ -112,6 +154,8 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         saved["bottom"] = s.bottom.id
         saved["input"] = s.input
         saved["topActive"] = s.topActive
+        saved["carriedInput"] = s.carriedInput
+        saved["carriedOutput"] = s.carriedOutput
     }
 
     private fun restore(): ConverterState {
@@ -123,6 +167,8 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
             bottom = saved.get<String>("bottom")?.let(Units::byId)?.takeIf { it.category == category } ?: bottom,
             input = saved["input"] ?: "1",
             topActive = saved["topActive"] ?: true,
+            carriedInput = saved["carriedInput"],
+            carriedOutput = saved["carriedOutput"],
         )
     }
 }

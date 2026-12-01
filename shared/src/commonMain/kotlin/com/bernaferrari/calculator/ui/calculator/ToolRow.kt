@@ -1,4 +1,7 @@
 package com.bernaferrari.calculator.ui.calculator
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.bernaferrari.calculator.domain.model.PinnedTool
 
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -140,6 +143,7 @@ fun ToolRow(
     resize: ResizeFeedback? = null,
     /** False when history already has a pane of its own, so the menu doesn't offer it. */
     showHistoryEntry: Boolean = true,
+    pinnedTool: PinnedTool? = null,
     /** False when every key already names its functions (Labels), so 123|ƒ would add nothing. */
     showLayerSwitch: Boolean = true,
     /**
@@ -192,6 +196,7 @@ fun ToolRow(
         }
         ToolActions(
             tint = quiet,
+            pinnedTool = pinnedTool,
             onOpenGraph = onOpenGraph,
             onOpenConverter = onOpenConverter,
             onOpenProgrammer = onOpenProgrammer,
@@ -263,9 +268,8 @@ private fun Modifier.pullProgress(progress: Float, color: Color): Modifier = dra
 }
 
 /**
- * The tools, Material's way: an [AppBarRow] shows graph and the converter as icons while there's
- * room and folds them into ⋮ when there isn't; the rest (programmer, library, statistics, history,
- * settings) always live in ⋮. Settings grows out of the ⋮ button.
+ * The selected tool gets the first toolbar slot. [AppBarRow] moves lower-priority tools into
+ * the overflow when space runs out.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -279,6 +283,7 @@ fun ToolActions(
     onOpenHistory: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    pinnedTool: PinnedTool? = null,
 ) {
     val graph = stringResource(Res.string.graph_title)
     val converter = stringResource(Res.string.menu_unit_converter)
@@ -288,46 +293,50 @@ fun ToolActions(
     val history = stringResource(Res.string.settings_history)
     val settings = stringResource(Res.string.menu_settings)
     val more = stringResource(Res.string.more_options)
-    AppBarRow(
-        modifier = modifier,
-        // Two icons and ⋮: everything past the first two goes in the menu.
-        maxItemCount = 3,
-        overflowIndicator = { state ->
-            Box(Modifier.containerTransform("settings")) {
-                IconButton(onClick = { if (state.isShowing) state.dismiss() else state.show() }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = more, tint = tint)
-                }
-            }
-        },
-    ) {
-        customItem(
-            appbarContent = {
-                IconButton(onClick = onOpenGraph, modifier = Modifier.containerTransform("graph")) {
-                    Icon(Icons.AutoMirrored.Outlined.ShowChart, contentDescription = graph, tint = tint)
-                }
-            },
-            menuContent = { state -> MenuEntry(graph, Icons.AutoMirrored.Outlined.ShowChart) { state.dismiss(); onOpenGraph() } },
-        )
-        customItem(
-            appbarContent = {
-                IconButton(onClick = onOpenConverter, modifier = Modifier.containerTransform("converter")) {
-                    Icon(Icons.Outlined.Straighten, contentDescription = converter, tint = tint)
+    val tools = mapOf(
+        PinnedTool.GRAPH to ToolbarAction(graph, Icons.AutoMirrored.Outlined.ShowChart, onOpenGraph, "graph"),
+        PinnedTool.CONVERTER to ToolbarAction(converter, Icons.Outlined.Straighten, onOpenConverter, "converter"),
+        PinnedTool.PROGRAMMER to ToolbarAction(programmer, Icons.Outlined.Code, onOpenProgrammer),
+        PinnedTool.LIBRARY to ToolbarAction(library, Icons.Outlined.AutoStories, onOpenLibrary),
+        PinnedTool.STATISTICS to ToolbarAction(statistics, Icons.Outlined.BarChart, onOpenStatistics),
+    )
+    key(pinnedTool) {
+        AppBarRow(
+            modifier = modifier,
+            // Two icons and ⋮: everything past the first two goes in the menu.
+            maxItemCount = 3,
+            overflowIndicator = { state ->
+                Box(Modifier.containerTransform("settings")) {
+                    IconButton(onClick = { if (state.isShowing) state.dismiss() else state.show() }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = more, tint = tint)
+                    }
                 }
             },
-            menuContent = { state -> MenuEntry(converter, Icons.Outlined.Straighten) { state.dismiss(); onOpenConverter() } },
-        )
-        tool(programmer, Icons.Outlined.Code, tint, onOpenProgrammer)
-        tool(library, Icons.Outlined.AutoStories, tint, onOpenLibrary)
-        tool(statistics, Icons.Outlined.BarChart, tint, onOpenStatistics)
-        if (onOpenHistory != null) tool(history, Icons.Outlined.History, tint, onOpenHistory)
-        tool(settings, Icons.Outlined.Settings, tint, onOpenSettings)
+        ) {
+            val order = listOfNotNull(pinnedTool) + PinnedTool.entries.filter { it != pinnedTool }
+            for (id in order) tool(tools.getValue(id), tint)
+            if (onOpenHistory != null) tool(ToolbarAction(history, Icons.Outlined.History, onOpenHistory), tint)
+            tool(ToolbarAction(settings, Icons.Outlined.Settings, onOpenSettings), tint)
+        }
     }
 }
 
+private data class ToolbarAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val transition: String? = null,
+)
+
 /** An action that is an icon in the row when it fits, and an icon and a name in ⋮ when it doesn't. */
-private fun AppBarRowScope.tool(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit) = customItem(
-    appbarContent = { IconButton(onClick = onClick) { Icon(icon, contentDescription = label, tint = tint) } },
-    menuContent = { state -> MenuEntry(label, icon) { state.dismiss(); onClick() } },
+private fun AppBarRowScope.tool(action: ToolbarAction, tint: Color) = customItem(
+    appbarContent = {
+        val modifier = action.transition?.let { Modifier.containerTransform(it) } ?: Modifier
+        IconButton(onClick = action.onClick, modifier = modifier) {
+            Icon(action.icon, contentDescription = action.label, tint = tint)
+        }
+    },
+    menuContent = { state -> MenuEntry(action.label, action.icon) { state.dismiss(); action.onClick() } },
 )
 
 @Composable
@@ -435,6 +444,8 @@ internal fun LayerSwitch(layer: FunctionLayer, onLayer: (FunctionLayer) -> Unit)
     LaunchedEffect(on) { if (!dragging) indicator.animateTo(if (on) segment else 0f, settle) }
     val scope = rememberCoroutineScope()
     val currentLayer by rememberUpdatedState(layer)
+    val currentOnLayer by rememberUpdatedState(onLayer)
+    val currentSettle by rememberUpdatedState(settle)
     val indicatorColor by animateColorAsState(
         when {
             locked -> colors.primary
@@ -460,17 +471,17 @@ internal fun LayerSwitch(layer: FunctionLayer, onLayer: (FunctionLayer) -> Unit)
                     onDragEnd = {
                         dragging = false
                         val toFunctions = indicator.value > segment / 2
-                        scope.launch { indicator.animateTo(if (toFunctions) segment else 0f, settle) }
+                        scope.launch { indicator.animateTo(if (toFunctions) segment else 0f, currentSettle) }
                         val next = when {
                             !toFunctions -> FunctionLayer.Off
                             currentLayer == FunctionLayer.Off -> FunctionLayer.Once
                             else -> currentLayer
                         }
-                        if (next != currentLayer) onLayer(next)
+                        if (next != currentLayer) currentOnLayer(next)
                     },
                     onDragCancel = {
                         dragging = false
-                        scope.launch { indicator.animateTo(if (currentLayer != FunctionLayer.Off) segment else 0f, settle) }
+                        scope.launch { indicator.animateTo(if (currentLayer != FunctionLayer.Off) segment else 0f, currentSettle) }
                     },
                 )
             },
@@ -555,7 +566,14 @@ private fun Segment(
  * people can find, not only stumble on. It only watches: drags, taps and the buttons on the bar
  * work as before, and lifting the finger hides it again.
  */
-internal fun Modifier.revealOnHold(onTick: () -> Unit, onHold: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+@Composable
+internal fun Modifier.revealOnHold(onTick: () -> Unit, onHold: (Boolean) -> Unit): Modifier {
+    val currentOnTick by rememberUpdatedState(onTick)
+    val currentOnHold by rememberUpdatedState(onHold)
+    return revealOnHoldGesture({ currentOnTick() }) { currentOnHold(it) }
+}
+
+private fun Modifier.revealOnHoldGesture(onTick: () -> Unit, onHold: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val slop = viewConfiguration.touchSlop

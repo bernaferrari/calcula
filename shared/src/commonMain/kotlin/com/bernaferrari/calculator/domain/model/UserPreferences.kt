@@ -47,6 +47,7 @@ data class UserPreferences(
     val programmerShowBits: Boolean = false,
     /** The programmer keypad's size, as a share of its default height: set by dragging the row above it. */
     val programmerKeypadScale: Float = 1f,
+    val pinnedTool: PinnedTool? = null,
     /** The programmer's recent calculations, kept between visits. */
     val programmerTape: List<ProgEntry> = emptyList(),
     /** How results are written: as is, or scientific (`1.23E6`) or engineering (`12.3E3`). */
@@ -59,6 +60,8 @@ data class UserPreferences(
 
 /** Labels stay visible by default; only an explicit Settings choice changes the hint style. */
 val UserPreferences.hints: FlickHints get() = flickHints ?: FlickHints.LABELS
+
+enum class PinnedTool { GRAPH, CONVERTER, PROGRAMMER, LIBRARY, STATISTICS }
 
 /** Half labels upward flicks and marks downward flicks with dots. */
 enum class FlickHints { LABELS, HALF, DOTS, NONE }
@@ -99,7 +102,7 @@ data class Usage(
 
 /** One stored value, as a number in the expression language, with an optional name. */
 @Serializable
-data class Memory(val value: String, val label: String? = null)
+data class Memory(val value: String, val label: String? = null, val operand: String? = null)
 
 /** AUTO follows the locale; DOT and COMMA force `1,234.5` or `1.234,5`. */
 enum class DecimalSeparator { AUTO, DOT, COMMA }

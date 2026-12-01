@@ -75,12 +75,14 @@ private fun openWorker(): JsAny? = js("""
                 handle.pending = null;
                 if (pending) pending.done(event.data);
             };
-            worker.onerror = () => {
+            const fail = () => {
                 handle.failed = true;
                 const pending = handle.pending;
                 handle.pending = null;
                 if (pending) pending.done(null);
             };
+            worker.onerror = fail;
+            worker.onmessageerror = fail;
             return handle;
         } catch (_) {
             return null;

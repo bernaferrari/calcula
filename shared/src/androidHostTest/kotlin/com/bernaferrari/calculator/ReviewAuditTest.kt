@@ -150,7 +150,8 @@ class ReviewAuditTest {
         gate.complete(Unit)
         kotlinx.coroutines.yield()
         assertEquals("3", vm.state.value.entry)
-        assertEquals(emptyList(), vm.state.value.values)
+        // Typing isn't adding: the stored list still loads beside the half-finished entry.
+        assertEquals(listOf("7"), vm.state.value.values)
     }
 
     @Test fun settingsWritesSurviveViewModelCancellation() = runTest {

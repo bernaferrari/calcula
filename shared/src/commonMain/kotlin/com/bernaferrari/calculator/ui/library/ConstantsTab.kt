@@ -21,19 +21,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bernaferrari.calculator.domain.library.CONSTANTS
 import com.bernaferrari.calculator.domain.library.Constant
 import com.bernaferrari.calculator.domain.library.ConstantGroup
-import com.bernaferrari.calculator.domain.math.CalcEngine
+import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.math.NumberFormatter
 import com.bernaferrari.calculator.ui.calculator.DisplayFormatter
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.bernaferrari.calculator.resources.*
+
+// Constant values never change; format them once instead of parsing on every recomposition.
+private val FormattedConstants: Map<String, String> = CONSTANTS.associate {
+    it.id to NumberFormatter.format(Decimal(it.value.replace('−', '-')), 10)
+}
 
 @Composable
 internal fun ConstantsTab(formatter: DisplayFormatter, onPick: (Constant) -> Unit) {
@@ -61,7 +65,7 @@ internal fun ConstantsTab(formatter: DisplayFormatter, onPick: (Constant) -> Uni
                     ListItem(
                         supportingContent = {
                             Text(
-                                formatter.number(NumberFormatter.format(CalcEngine.evaluate(c.value), 10)) + if (c.unit.isEmpty()) "" else "  ${c.unit}",
+                                formatter.number(FormattedConstants.getValue(c.id)) + if (c.unit.isEmpty()) "" else "  ${c.unit}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

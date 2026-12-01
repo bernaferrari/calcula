@@ -14,6 +14,17 @@ class ProgrammerTest {
         assertEquals(256L, Programmer.value(type(ProgKey.D1, ProgKey.SHL, ProgKey.D8, from = hex)))
     }
 
+    @Test fun tapeRecallWidensUsingTheOriginalMode() {
+        val unsigned = ProgEntry(listOf("254", "+", "1"), Base.DEC, WordSize.BYTE, -1, signed = false)
+        val target = ProgState(word = WordSize.WORD, signed = false)
+        assertEquals("255", Programmer.display(unsigned.recallInto(target)))
+        val signed = unsigned.copy(tokens = listOf("0", "−", "1"), signed = true)
+        assertEquals("65 535", Programmer.display(signed.recallInto(target)))
+        assertEquals(false, unsigned.copy(signed = null).wasSigned())
+        val division = unsigned.copy(tokens = listOf("FE", "÷", "2"), base = Base.HEX, value = 127, signed = null)
+        assertEquals(false, division.wasSigned())
+    }
+
     @Test fun precedenceIsCs() {
         // 1 + 2 << 3 is (1 + 2) << 3 = 24; 6 OR 1 AND 3 is 6 OR 1 = 7.
         assertEquals(24L, Programmer.value(type(ProgKey.D1, ProgKey.PLUS, ProgKey.D2, ProgKey.SHL, ProgKey.D3)))

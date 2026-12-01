@@ -8,6 +8,7 @@ import com.bernaferrari.calculator.ui.library.LibrarySheet
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import com.bernaferrari.calculator.domain.model.FlickHints
@@ -140,6 +141,7 @@ fun CalculatorScreen(
     onOpenProgrammer: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     pendingInsert: String? = null,
+    replaceWithConversion: Boolean = false,
     onInsertConsumed: () -> Unit = {},
     viewModel: CalculatorViewModel = viewModel { CalculatorViewModel(savedState = createSavedStateHandle()) },
 ) {
@@ -147,20 +149,19 @@ fun CalculatorScreen(
     LaunchedEffect(initialExpression) { viewModel.loadExpression(initialExpression) }
     LaunchedEffect(pendingInsert) {
         if (pendingInsert != null) {
-            viewModel.insertNumber(pendingInsert)
+            viewModel.insertNumber(pendingInsert, replaceCurrent = replaceWithConversion)
             onInsertConsumed()
         }
     }
-    // The number on screen goes along to the converter, so "how many miles is this?" is one tap.
-    val currentNumber = (if (state.rpn) state.stack.firstOrNull().orEmpty() else if (state.resultShown) state.text else state.preview ?: state.text)
-        .takeIf { it.isNotEmpty() && Calculator.isPlainNumber(it) }
-
     val formatLocale = state.decimalSeparator.separators()
     val formatter = remember(formatLocale) { DisplayFormatter(formatLocale) }
     val haptics = rememberHaptics(enabled = { state.haptics }, sounds = { state.sounds })
     val clipboard = LocalClipboard.current
     val copied = stringResource(Res.string.copied)
     val scope = rememberCoroutineScope()
+    val openConverter: () -> Unit = {
+        scope.launch { onOpenConverter(viewModel.numberForConverter()) }
+    }
 
     var layer by rememberSaveable { mutableStateOf(FunctionLayer.Off) }
     // Labels hide the 123|ƒ switch, so the keys mustn't be left on the function layer without it.
@@ -172,18 +173,6 @@ fun CalculatorScreen(
     BackHandler(enabled = historyOpen) { historyOpen = false }
 
     val snackbar = remember { SnackbarHostState() }
-    var gestureHelp by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(state.swipeHintSeen) {
-        if (!state.swipeHintSeen) {
-            // Loaded here rather than with stringResource: on the web resources arrive a moment
-            // after the first frame, and a snackbar made then would keep empty text (a blank bar).
-            val gestureHint = getString(Res.string.gesture_help_hint)
-            val gestureTitle = getString(Res.string.gesture_help_title)
-            val result = snackbar.showSnackbar(gestureHint, actionLabel = gestureTitle, withDismissAction = true, duration = SnackbarDuration.Long)
-            gestureHelp = result == SnackbarResult.ActionPerformed
-            viewModel.onSwipeHintSeen()
-        }
-    }
     val copy: (String) -> Unit = { raw ->
         val text = if (Calculator.isPlainNumber(raw)) raw.replace('.', formatter.decimal).replace('−', '-') else raw
         scope.launch {
@@ -193,18 +182,20 @@ fun CalculatorScreen(
     }
 
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(library, gestureHelp) {
-        if (library == null && !gestureHelp) keyFocus.requestFocus()
+    LaunchedEffect(library) {
+        if (library == null) runCatching { keyFocus.requestFocus() }
     }
     val keyboard = Modifier.focusRequester(keyFocus).onKeyEvent { event ->
-        if (library != null || gestureHelp || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+        if (library != null || event.type != KeyEventType.KeyDown) return@onKeyEvent false
         keyboardShortcut(event.key, event.isCtrlPressed || event.isMetaPressed, event.isShiftPressed, event.isAltPressed)?.let { shortcut ->
             val selection = state.selection?.takeIf { !it.isEmpty }
             val whole = if (state.rpn) state.stack.firstOrNull().orEmpty() else state.text
             when (shortcut) {
                 KeyboardShortcut.COPY -> {
                     val text = if (selection != null) {
-                        state.text.substring(selection.start.coerceIn(0, state.text.length), selection.end.coerceIn(0, state.text.length))
+                        val start = selection.start.coerceIn(0, state.text.length)
+                        val end = selection.end.coerceIn(start, state.text.length)
+                        state.text.substring(start, end)
                     } else whole
                     if (text.isNotEmpty()) copy(text)
                 }
@@ -212,7 +203,7 @@ fun CalculatorScreen(
                     if (!state.rpn && state.text.isNotEmpty()) {
                         val span = selection ?: Span(0, state.text.length)
                         val start = span.start.coerceIn(0, state.text.length)
-                        val end = span.end.coerceIn(0, state.text.length)
+                        val end = span.end.coerceIn(start, state.text.length)
                         copy(state.text.substring(start, end))
                         viewModel.onReplace(start, end, "")
                     }
@@ -224,7 +215,8 @@ fun CalculatorScreen(
                     if (live.rpn) {
                         viewModel.insertNumber(pasted)
                     } else {
-                        val span = live.selection?.takeIf { !it.isEmpty } ?: Span(live.cursor, live.cursor)
+                        val span = live.selection?.takeIf { !it.isEmpty }
+                            ?: if (live.resultShown) Span(0, live.text.length) else Span(live.cursor, live.cursor)
                         viewModel.onReplace(span.start, span.end, pasted)
                     }
                 }
@@ -247,7 +239,6 @@ fun CalculatorScreen(
         true
     }.focusable()
 
-    if (gestureHelp) GestureHelpDialog { gestureHelp = false }
     LaunchedEffect(Unit) {
         viewModel.removed.collect { entries ->
             snackbar.currentSnackbarData?.dismiss()
@@ -311,7 +302,7 @@ fun CalculatorScreen(
         val landscape = maxWidth > maxHeight && maxHeight < 600.dp
         val split = !landscape && maxWidth >= 600.dp && maxHeight >= 480.dp
         SideEffect { splitWindow = split }
-        val paneWidth = min(max(maxWidth * 0.45f, 360.dp), 480.dp)
+        val historyWidth = (maxWidth * 0.34f).coerceIn(220.dp, 380.dp)
         // History has its own pane in a split window; the keypad never slides away there.
         LaunchedEffect(split) { if (split) historyOpen = false }
         if (landscape) {
@@ -348,8 +339,9 @@ fun CalculatorScreen(
                         Spacer(Modifier.weight(1f))
                         ToolActions(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            pinnedTool = state.pinnedTool,
                             onOpenGraph = onOpenGraph,
-                            onOpenConverter = { onOpenConverter(currentNumber) },
+                            onOpenConverter = openConverter,
                             onOpenProgrammer = onOpenProgrammer,
                             onOpenLibrary = { library = LibraryTab.CONSTANTS },
                             onOpenStatistics = onOpenStatistics,
@@ -390,12 +382,11 @@ fun CalculatorScreen(
                 )
             }
         } else if (split) {
-            // A wide window (tablet, unfolded foldable, desktop): history stays open on the left
-            // and the calculator sits on the right at a phone's comfortable width.
+            // Keep the tape close to the calculation, with most of the width for the keypad.
             Row(Modifier.fillMaxSize()) {
                 Box(
                     Modifier
-                        .weight(1f)
+                        .width(historyWidth)
                         .fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Bottom)),
                 ) {
@@ -411,37 +402,39 @@ fun CalculatorScreen(
                 }
                 // A hairline between the panes; the history rows share the page's own color.
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                BoxWithConstraints(
+                Box(
                     Modifier
-                        .width(paneWidth)
+                        .weight(1f)
                         .fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                CalculatorPhonePane(
-                                split = true,
-                                maxHeight = maxHeight,
-                                bottomInset = bottomInset,
-                                state = state,
-                                formatter = formatter,
-                                haptics = haptics,
-                                viewModel = viewModel,
-                                copy = copy,
-                                shareHistory = shareHistory,
-                                snackbar = snackbar,
-                                historyOpen = historyOpen,
-                                onHistoryOpen = { historyOpen = it },
-                                layer = layer,
-                                onLayer = { layer = it },
-                                currentNumber = currentNumber,
-                                onOpenConverter = onOpenConverter,
-                                onOpenGraph = onOpenGraph,
-                                onOpenProgrammer = onOpenProgrammer,
-                                onOpenStatistics = onOpenStatistics,
-                                onOpenLibrary = { library = LibraryTab.CONSTANTS },
-                                onOpenSettings = onOpenSettings,
-                                onOpenMemory = { library = LibraryTab.MEMORY },
-                            )
-            }
+                    BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                        CalculatorPhonePane(
+                            split = true,
+                            maxHeight = maxHeight,
+                            bottomInset = bottomInset,
+                            state = state,
+                            formatter = formatter,
+                            haptics = haptics,
+                            viewModel = viewModel,
+                            copy = copy,
+                            shareHistory = shareHistory,
+                            snackbar = snackbar,
+                            historyOpen = historyOpen,
+                            onHistoryOpen = { historyOpen = it },
+                            layer = layer,
+                            onLayer = { layer = it },
+                            openConverter = openConverter,
+                            onOpenGraph = onOpenGraph,
+                            onOpenProgrammer = onOpenProgrammer,
+                            onOpenStatistics = onOpenStatistics,
+                            onOpenLibrary = { library = LibraryTab.CONSTANTS },
+                            onOpenSettings = onOpenSettings,
+                            onOpenMemory = { library = LibraryTab.MEMORY },
+                        )
+                    }
+                }
             }
         } else {
             CalculatorPhonePane(
@@ -459,8 +452,7 @@ fun CalculatorScreen(
                             onHistoryOpen = { historyOpen = it },
                             layer = layer,
                             onLayer = { layer = it },
-                            currentNumber = currentNumber,
-                            onOpenConverter = onOpenConverter,
+                            openConverter = openConverter,
                             onOpenGraph = onOpenGraph,
                             onOpenProgrammer = onOpenProgrammer,
                             onOpenStatistics = onOpenStatistics,
@@ -491,8 +483,7 @@ private fun CalculatorPhonePane(
     onHistoryOpen: (Boolean) -> Unit,
     layer: FunctionLayer,
     onLayer: (FunctionLayer) -> Unit,
-    currentNumber: String?,
-    onOpenConverter: (String?) -> Unit,
+    openConverter: () -> Unit,
     onOpenGraph: () -> Unit,
     onOpenProgrammer: () -> Unit,
     onOpenStatistics: () -> Unit,
@@ -560,8 +551,12 @@ Column(Modifier.fillMaxSize()) {
                 )
         SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
     }
+    val showFlickCoach = !state.swipeHintSeen && !historyOpen && layer == FunctionLayer.Off &&
+        "D2.down" !in state.flicks && "D2.tap" !in state.flicks && Key.SQRT !in state.inert && maxHeight >= 500.dp
+    if (showFlickCoach) FlickCoach(onDismiss = viewModel::onSwipeHintSeen)
     ToolRow(
         historyOpen = historyOpen,
+        pinnedTool = state.pinnedTool,
         layer = layer,
         // With every function named on its key, the ƒ layer has nothing left to reveal.
         showLayerSwitch = state.flickHints != FlickHints.LABELS,
@@ -576,7 +571,7 @@ Column(Modifier.fillMaxSize()) {
         // Beside a history pane there's no history to open.
         showHistoryEntry = !split,
         onLayer = { next -> haptics.tap(); onLayer(next); onHistoryOpen(false) },
-        onOpenConverter = { onOpenConverter(currentNumber) },
+        onOpenConverter = openConverter,
         onOpenGraph = onOpenGraph,
         onOpenProgrammer = onOpenProgrammer,
         onOpenLibrary = onOpenLibrary,
@@ -613,6 +608,7 @@ Column(Modifier.fillMaxSize()) {
         },
         onClearAll = { viewModel.onKey(Key.CLEAR) },
         hints = state.flickHints,
+        coachKey = Key.D2.takeIf { showFlickCoach },
         inert = state.inert,
         rpn = state.rpn,
         onMemory = if (state.memoryKeys) viewModel::onMemory else null,
@@ -665,7 +661,7 @@ private fun CalculatorDisplayPane(
         onCopy = copy,
         // Reusing a result means going back to calculating.
         onUseResult = { viewModel.onUseResult(it); onCloseHistory() },
-        onEditExpression = { viewModel.onEditExpression(it); onCloseHistory() },
+        onEditExpression = if (state.rpn) null else { entry -> viewModel.onEditExpression(entry); onCloseHistory() },
         onDeleteEntry = viewModel::onDeleteEntry,
         onClearHistory = viewModel::onClearHistory,
         onNote = viewModel::onNote,
@@ -695,14 +691,15 @@ private fun CalculatorHistoryPane(
         state = state,
         formatter = formatter,
         haptics = haptics,
-        events = viewModel.events,
+        // The calculator pane beside this one already collects the events; both firing would buzz twice.
+        events = kotlinx.coroutines.flow.emptyFlow(),
         onCursorMoved = viewModel::onCursorMoved,
         onReplace = viewModel::onReplace,
         onSelect = viewModel::onSelect,
         onToggleAngle = viewModel::onToggleAngleUnit,
         onCopy = copy,
         onUseResult = { viewModel.onUseResult(it) },
-        onEditExpression = { viewModel.onEditExpression(it) },
+        onEditExpression = if (state.rpn) null else viewModel::onEditExpression,
         onDeleteEntry = viewModel::onDeleteEntry,
         onClearHistory = viewModel::onClearHistory,
         onNote = viewModel::onNote,

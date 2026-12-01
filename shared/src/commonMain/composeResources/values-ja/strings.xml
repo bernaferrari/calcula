@@ -33,6 +33,7 @@
     <string name="settings_clear_history">履歴を消去</string>
     <string name="show_history">履歴を表示</string>
     <string name="show_keypad">キーパッドを表示</string>
+    <string name="hide_keypad">キーパッドを非表示</string>
     <string name="function_layer_description">関数。タップで 1 回、もう一度タップか長押しで固定</string>
     <string name="history_empty">まだ計算がありません</string>
     <string name="history_clear">消去</string>
@@ -217,7 +218,7 @@
     <string name="library_rename">名前を変更</string>
     <string name="settings_customize_keys">キーをカスタマイズ</string>
     <string name="settings_customize_keys_summary">各キーとフリックの動作を選べます</string>
-    <string name="customize_hint">キーをタップして動作を選ぶか、上下のラベルをタップしてフリックを選びます。</string>
+    <string name="customize_hint">キーをタップして、タップとフリックの操作を変更します。</string>
     <string name="customize_reset">リセット</string>
     <string name="customize_none">なし</string>
     <string name="customize_default">標準：%1$s</string>
@@ -269,9 +270,16 @@
     <string name="programmer_hide_bits">ビットを非表示</string>
     <string name="programmer_bit_description">ビット %1$d: %2$d</string>
     <string name="gesture_help_title">キーのジェスチャー</string>
-    <string name="gesture_help_hint">キーを長押しすると機能が表示されます。</string>
     <string name="gesture_help_body">上にスワイプすると上側の機能、下にスワイプすると下側の機能を使えます。長押しすると両方を確認できます。\n\n数式入力モードでは、削除キーを上にスワイプすると編集を取り消し、下にスワイプするとやり直せます。\n\n計算結果のプレビューをタップして確定します。数式をダブルタップして文字を選択し、関数や括弧を適用できます。\n\n設定でラベル表示を選ぶと、上下の機能が表示されます。このガイドは設定からいつでも開けます。</string>
     <string name="gesture_help_done">わかりました</string>
     <string name="accessibility_back">戻る</string>
     <string name="accessibility_more_options">その他のオプション</string>
+    <string name="programmer_edit_bits">ビットを編集</string>
+    <string name="stats_removed">値を削除しました</string>
+    <string name="gesture_try_square_root">2 を下にフリックして √ を入力</string>
+    <string name="gesture_dismiss_tip">フリックのヒントを閉じる</string>
+    <string name="settings_pinned_tool">固定するツール</string>
+    <string name="settings_default_tools">既定のツール</string>
+    <string name="graph_adjust_parameters">パラメータを調整</string>
+    <string name="gesture_keyboard_shortcuts">ハードウェアキーボードでは、キーにフォーカスして Shift + ↑ または Shift + ↓ で別の機能を使えます。</string>
 </resources>

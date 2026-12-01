@@ -60,13 +60,13 @@ The engine is in `shared/src/commonMain/.../domain/math/`; `CalcEngine` is the e
 ## Before you push
 
 ```bash
-./gradlew :shared:testAndroidHostTest
-./gradlew :shared:compileKotlinWasmJs :shared:compileKotlinIosSimulatorArm64
+./gradlew :shared:testAndroidHostTest :androidApp:assembleDebug :webApp:compileKotlinWasmJs
+./gradlew :shared:compileKotlinIosSimulatorArm64
 python3 scripts/check-localization.py
 cd web && node --test lib/*.test.mjs
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to `main` and every pull request: localization and the web tests on Ubuntu, the shared tests plus the WasmJS compile on Ubuntu, and the iOS simulator compile on macOS.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to `main` and every pull request: localization and the web tests on Ubuntu, the shared tests plus the Android debug assemble and the WasmJS compile on Ubuntu, and the iOS simulator compile on macOS. The shared expression contract (`shared/src/androidHostTest/resources/expression-contract.tsv`) is run against all three evaluators — the exact engine and the plot compiler in `ExpressionContractTest`, and the web demo's evaluator in `web/lib/calc.test.mjs`.
 
 The tests cover evaluation, history delete and undo, preferences, state restore, decimal arithmetic and the error bounds of the series; the differential tests use a fixed seed, so failures reproduce. `ComposeSmokeTest` runs real Compose UI on the JVM through Robolectric as part of `:shared:testAndroidHostTest` — key flick gestures, history deletion with its undo snackbar, and graph rows with parameter sliders. The report is at `shared/build/reports/tests/testAndroidHostTest/index.html`.
 

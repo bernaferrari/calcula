@@ -38,6 +38,9 @@ internal fun Modifier.keypadResize(
     val range by rememberUpdatedState(limits)
     val home by rememberUpdatedState(defaultRow)
     val done by rememberUpdatedState(onDone)
+    val currentOnRow by rememberUpdatedState(onRow)
+    val currentOnDragging by rememberUpdatedState(onDragging)
+    val currentOnTick by rememberUpdatedState(onTick)
     return pointerInput(Unit) {
         var start = 0f
         var offset = 0f
@@ -51,7 +54,7 @@ internal fun Modifier.keypadResize(
                 current = row()
                 atLimit = false
                 atHome = false
-                onDragging(true)
+                currentOnDragging(true)
             },
             onVerticalDrag = { change, dy ->
                 change.consume()
@@ -62,7 +65,7 @@ internal fun Modifier.keypadResize(
                 val wanted = start - offset / 5f
                 val target = home().toPx()
                 val nearHome = abs(wanted - target) < 3.dp.toPx()
-                if (nearHome && !atHome) onTick()
+                if (nearHome && !atHome) currentOnTick()
                 atHome = nearHome
                 val clamped = when {
                     nearHome -> target
@@ -71,21 +74,21 @@ internal fun Modifier.keypadResize(
                     else -> wanted
                 }
                 current = clamped.toDp()
-                onRow(current)
+                currentOnRow(current)
                 val limited = wanted <= min || wanted >= max
-                if (limited && !atLimit) onTick()
+                if (limited && !atLimit) currentOnTick()
                 atLimit = limited
             },
             onDragEnd = {
-                onDragging(false)
+                currentOnDragging(false)
                 val r = range()
                 val settled = current.coerceIn(r.start, r.endInclusive)
-                onRow(settled)
+                currentOnRow(settled)
                 done(settled)
             },
             onDragCancel = {
-                onDragging(false)
-                onRow(null)
+                currentOnDragging(false)
+                currentOnRow(null)
             },
         )
     }

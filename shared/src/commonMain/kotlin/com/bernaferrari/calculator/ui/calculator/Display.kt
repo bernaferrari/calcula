@@ -163,7 +163,7 @@ fun CalculatorDisplay(
     onToggleAngle: () -> Unit,
     onCopy: (String) -> Unit,
     onUseResult: (CalculationHistory) -> Unit,
-    onEditExpression: (CalculationHistory) -> Unit,
+    onEditExpression: ((CalculationHistory) -> Unit)?,
     onDeleteEntry: (CalculationHistory) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
@@ -182,7 +182,9 @@ fun CalculatorDisplay(
 ) {
     val shake = remember { Animatable(0f) }
     val reduceMotion = LocalReduceMotion.current
-    val tapeState = rememberLazyListState()
+    val recentTapeState = rememberLazyListState()
+    val fullTapeState = rememberLazyListState()
+    val tapeState = if (historyOpen) fullTapeState else recentTapeState
 
     LaunchedEffect(events) {
         events.collect { outcome ->
@@ -203,8 +205,8 @@ fun CalculatorDisplay(
 
     // History arrives from the database a moment after `=`; when a new entry lands, bring it into view.
     val newestId = state.history.firstOrNull()?.id
-    LaunchedEffect(newestId) {
-        if (newestId != null) tapeState.animateScrollToItem(0)
+    LaunchedEffect(newestId, historyOpen) {
+        if (newestId != null) { if (reduceMotion) tapeState.scrollToItem(0) else tapeState.animateScrollToItem(0) }
     }
 
     CompositionLocalProvider(LocalOpenMemory provides onOpenMemory) {
@@ -324,7 +326,7 @@ private fun LiveEntry(
         snapshotFlow { digitsScroll.maxValue > 0 && digitsScroll.value == digitsScroll.maxValue && !digitsScroll.isScrollInProgress }
             .collect { atEnd -> if (atEnd) requestMore() }
     }
-    val formatted = remember(entry.text, entry.openParentheses, formatColors) {
+    val formatted = remember(entry.text, entry.openParentheses, entry.resultShown, formatColors, formatter) {
         formatter.format(entry.text, if (entry.resultShown) 0 else entry.openParentheses, formatColors, breakable = true)
     }
     // Like any Android text field: double-tap selects a number or function, hold selects it all,
@@ -343,7 +345,7 @@ private fun LiveEntry(
     val clipboard = LocalClipboard.current
     val currentOnReplace by rememberUpdatedState(onReplace)
     val currentOnCopy by rememberUpdatedState(onCopy)
-    LaunchedEffect(entry.selection, entry.text, anchor) {
+    LaunchedEffect(entry.selection, entry.text, anchor, formatter) {
         val sel = entry.selection
         val rect = anchor
         if (sel == null || rect == null) {
@@ -426,7 +428,7 @@ private fun LiveEntry(
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             MemoryChip(entry.memory, formatter, onRecallMemory)
             // Degrees vs radians only matters once there is trigonometry, so that's the only time it shows.
-            val usesAngles = TRIG.any { it in entry.text }
+            val usesAngles = usesAngleUnit(entry.text)
             AnimatedVisibility(usesAngles, enter = if (LocalReduceMotion.current) fadeIn() else scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(), exit = if (LocalReduceMotion.current) fadeOut() else scaleOut() + fadeOut()) {
                 AngleChip(entry.angleUnit, onToggleAngle)
             }
@@ -495,4 +497,21 @@ private fun LiveEntry(
     }
 }
 
-private val TRIG = listOf("sin", "cos", "tan")
+// Angle units matter for sin/cos/tan/sec/csc/cot (and their inverses) — but not for the
+// hyperbolic sinh/cosh/tanh, which work in plain numbers. Pure Kotlin, no regex lookahead,
+// so it behaves the same on every platform.
+internal fun usesAngleUnit(text: String): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val rest = text.substring(i)
+        for (fn in listOf("sin", "cos", "tan")) {
+            if (rest.startsWith(fn)) {
+                val after = i + fn.length
+                if (text.getOrNull(after) != 'h') return true
+            }
+        }
+        if (rest.startsWith("sec") || rest.startsWith("csc") || rest.startsWith("cot")) return true
+        i++
+    }
+    return false
+}

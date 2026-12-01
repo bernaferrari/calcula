@@ -71,6 +71,7 @@ import com.bernaferrari.calculator.domain.model.FlickHints
 import com.bernaferrari.calculator.ui.calculator.DisplayFormatter
 import com.bernaferrari.calculator.ui.calculator.FunctionLayer
 import com.bernaferrari.calculator.ui.calculator.Haptics
+import com.bernaferrari.calculator.ui.calculator.LocalReduceMotion
 import com.bernaferrari.calculator.ui.calculator.LayerSwitch
 import com.bernaferrari.calculator.ui.calculator.MainKeypad
 import com.bernaferrari.calculator.ui.theme.GoogleSansFlex
@@ -104,10 +105,15 @@ internal fun FunctionEditor(
     val validName = UserFunctions.isValidName(name, taken = functions.map { it.name })
     val shownName = name.ifEmpty { "f" }
     val draft = UserFunction(shownName, text)
-    val trial = if (text.isEmpty()) null else runCatching {
-        CalcEngine.evaluateOrNull(UserFunctions.expand("$shownName(10)", functions + draft), functions = functions)
-    }.getOrNull()
-    val validBody = text.isNotBlank() && runCatching { com.bernaferrari.calculator.domain.math.Plot.compile(UserFunctions.expand("$shownName(x)", functions + draft), functions = functions) != null }.getOrDefault(false)
+    // Parsing the draft on every cursor blink is wasted work; it only changes with the text itself.
+    val trial = remember(shownName, text, functions) {
+        if (text.isEmpty()) null else runCatching {
+            CalcEngine.evaluateOrNull(UserFunctions.expand("$shownName(10)", functions + draft), functions = functions)
+        }.getOrNull()
+    }
+    val validBody = remember(shownName, text, functions) {
+        text.isNotBlank() && runCatching { com.bernaferrari.calculator.domain.math.Plot.compile(UserFunctions.expand("$shownName(x)", functions + draft), functions = functions) != null }.getOrDefault(false)
+    }
     val scheme = MaterialTheme.colorScheme
     val editBody = {
         naming = false
@@ -165,7 +171,11 @@ internal fun FunctionEditor(
             }
         }
         // While the name has the system keyboard, ours steps aside.
-        AnimatedVisibility(!naming, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(), modifier = Modifier.weight(1f)) {
+        AnimatedVisibility(!naming,
+            enter = if (LocalReduceMotion.current) fadeIn() else fadeIn() + expandVertically(),
+            exit = if (LocalReduceMotion.current) fadeOut() else fadeOut() + shrinkVertically(),
+            modifier = Modifier.weight(1f),
+        ) {
             val press: (Key) -> Unit = { key ->
                 when (key) {
                     Key.CLEAR -> body = Editor()
@@ -202,10 +212,13 @@ internal fun FunctionEditor(
 @Composable
 internal fun BodyField(editor: Editor, formatter: DisplayFormatter, active: Boolean, onTap: (Int?) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val plain = remember(editor.text) { formatter.format(editor.text, 0, null) }
+    val plain = remember(editor.text, formatter) { formatter.format(editor.text, 0, null) }
     val caret = if (editor.text.isEmpty()) 0 else plain.rawToDisplay[editor.cursor.coerceIn(0, editor.text.length)]
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val currentPlain by rememberUpdatedState(plain)
+    // pointerInput(Unit) below never restarts, so the tap must reach today's callback, not the
+    // first composition's — that one still held the empty body, and a tap wiped everything typed.
+    val currentOnTap by rememberUpdatedState(onTap)
     val blink = remember { Animatable(1f) }
     LaunchedEffect(active, editor.text, caret) {
         blink.snapTo(1f)
@@ -228,10 +241,10 @@ internal fun BodyField(editor: Editor, formatter: DisplayFormatter, active: Bool
                 detectTapGestures { position ->
                     val l = layout
                     val map = currentPlain.displayToRaw
-                    if (l == null || map.isEmpty()) return@detectTapGestures onTap(null)
+                    if (l == null || map.isEmpty()) return@detectTapGestures currentOnTap(null)
                     // The text starts 16dp in; taps past its end land at the end.
                     val offset = l.getOffsetForPosition(position.copy(x = position.x - 16.dp.toPx()))
-                    onTap(map[offset.coerceIn(0, map.lastIndex)])
+                    currentOnTap(map[offset.coerceIn(0, map.lastIndex)])
                 }
             }
             .padding(horizontal = 16.dp),
