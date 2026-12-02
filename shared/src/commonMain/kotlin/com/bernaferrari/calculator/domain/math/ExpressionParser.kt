@@ -22,6 +22,7 @@ internal class ExpressionParser(
     private val angle: AngleUnit,
     private val allowVariables: Boolean = false,
     private val checkCancelled: () -> Unit = {},
+    private val onRadical: ((mark: Int, end: Int) -> Unit)? = null,
 ) {
     private var pos = 0
 
@@ -126,8 +127,18 @@ internal class ExpressionParser(
                 if (token.name == "exp") Expression.Binary('^', Expression.Constant("e"), arg)
                 else Expression.Call(token.name, arg, angle)
             }
-            is Token.Root -> Expression.Unary(if (token.degree == 2) "√" else "∛", signedPostfix())
+            is Token.Root -> radical(token)
             else -> throw CalcException(CalcError.SYNTAX)
+        }
+    }
+
+    private fun radical(token: Token.Root): Expression {
+        val mark = pos - 1
+        try {
+            return Expression.Unary(if (token.degree == 2) "√" else "∛", signedPostfix())
+        } finally {
+            val end = pos.coerceAtMost(tokens.size)
+            if (onRadical != null && (mark + 1 until end).any { tokens[it].startsOperand() }) onRadical.invoke(mark, end)
         }
     }
 
@@ -162,4 +173,20 @@ internal class ExpressionParser(
     private fun Token.startsOperand(): Boolean =
         this is Token.Num || this is Token.Const || this is Token.LParen || this is Token.Func || this is Token.Root ||
             (allowVariables && (this is Token.Var || this is Token.Param))
+}
+
+/** The root glyph offset through the end of its radicand, in the unformatted text. */
+internal fun radicalRanges(text: String, functions: List<UserFunction>): List<IntRange> {
+    if (text.none { it == '√' || it == '∛' }) return emptyList()
+    val offsets = mutableListOf<IntRange>()
+    val tokens = Tokenizer.locatedTokens(text, functions, offsets)
+    val result = mutableListOf<IntRange>()
+    try {
+        ExpressionParser(tokens, AngleUnit.DEGREES, allowVariables = true, onRadical = { mark, end ->
+            result += offsets[mark].first..offsets[end - 1].last
+        }).parseAll()
+    } catch (_: CalcException) {
+        // Roots visited before the unfinished part still have their scope.
+    }
+    return result
 }

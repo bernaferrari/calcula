@@ -28,7 +28,6 @@ object Units {
         MeasureUnit(id, name, symbol, category, Decimal(factor), Decimal(offset))
 
     private val INCH = Decimal("0.0254")
-    private val FIVE_NINTHS = Decimal(5).divide(Decimal(9), MC)
     private val GALLON = INCH.pow(3).multiply(Decimal(231)).multiply(Decimal(1000)) // litres
 
     val all: List<MeasureUnit> = listOf(
@@ -50,10 +49,10 @@ object Units {
         u("oz", "Ounce", "oz", Category.MASS, "0.028349523125"),
         u("lb", "Pound", "lb", Category.MASS, "0.45359237"),
         u("st", "Stone", "st", Category.MASS, "6.35029318"),
-        // Temperature, base kelvin
-        u("c", "Celsius", "°C", Category.TEMPERATURE, "1", "273.15"),
-        MeasureUnit("f", "Fahrenheit", "°F", Category.TEMPERATURE, FIVE_NINTHS, Decimal("459.67").multiply(FIVE_NINTHS, MC)),
-        u("k", "Kelvin", "K", Category.TEMPERATURE, "1"),
+        // Temperature in ninths of a kelvin keeps all three affine maps exact.
+        u("c", "Celsius", "°C", Category.TEMPERATURE, "9", "2458.35"),
+        u("f", "Fahrenheit", "°F", Category.TEMPERATURE, "5", "2298.35"),
+        u("k", "Kelvin", "K", Category.TEMPERATURE, "9"),
         // Area, base square metre
         u("cm2", "Square centimetre", "cm²", Category.AREA, "0.0001"),
         u("m2", "Square metre", "m²", Category.AREA, "1"),
@@ -132,7 +131,9 @@ object Units {
     fun convert(value: Decimal, from: MeasureUnit, to: MeasureUnit): Decimal {
         require(from.category == to.category) { "Can't convert ${from.category} to ${to.category}" }
         if (from == to) return value
-        val base = value.multiply(from.factor, MC).add(from.offset, MC)
-        return base.subtract(to.offset, MC).divide(to.factor, MC)
+        val offset = from.offset.subtract(to.offset)
+        val scaled = value.multiply(from.factor)
+        val numerator = if (offset.signum() == 0) scaled else scaled.add(offset, MC)
+        return numerator.divide(to.factor, MC)
     }
 }

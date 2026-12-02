@@ -33,12 +33,15 @@ class CalculatorViewModelTest {
     ) = CalculatorViewModel(history, preferences, saved, dispatcher, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher())).also { models.put("vm${count++}", it) }
     private fun snapshot(saved: SavedStateHandle) = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
 
-    @Test fun squareRootFlickCompletesTheFirstRunTip() = runTest {
-        val calculator = vm()
-        calculator.state.first { !it.swipeHintSeen }
-        calculator.onSwipeKey(Key.SQRT)
-        assertEquals("√", calculator.state.first { it.swipeHintSeen }.text)
-        assertTrue(StoredPreferencesRepository(store).getUserPreferences().first().swipeHintSeen)
+    @Test fun eitherConstantFlickCompletesTheFirstRunTip() = runTest {
+        for ((key, text) in listOf(Key.PI to "π", Key.E to "e")) {
+            preferences.update { it.copy(swipeHintSeen = false) }
+            val calculator = vm()
+            calculator.state.first { !it.swipeHintSeen }
+            calculator.onSwipeKey(key)
+            assertEquals(text, calculator.state.first { it.swipeHintSeen }.text)
+            assertTrue(StoredPreferencesRepository(store).getUserPreferences().first().swipeHintSeen)
+        }
     }
 
     @Test fun seededConversionReplacesExpressionAndSupportsUndo() = runTest {

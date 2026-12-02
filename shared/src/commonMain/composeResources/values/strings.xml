@@ -279,7 +279,7 @@
     <string name="accessibility_more_options">More options</string>
     <string name="programmer_edit_bits">Edit bits</string>
     <string name="stats_removed">Values removed</string>
-    <string name="gesture_try_square_root">Flick 2 down for √</string>
+    <string name="gesture_try_constants">Flick 6 up for π or down for e</string>
     <string name="gesture_dismiss_tip">Dismiss flick tip</string>
     <string name="settings_pinned_tool">Pinned tool</string>
     <string name="settings_default_tools">Default tools</string>

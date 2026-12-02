@@ -56,6 +56,7 @@ data class UserPreferences(
     val statsData: List<String> = emptyList(),
     /** How the calculator gets used, for the "Your Calcula" card. Never leaves the device. */
     val usage: Usage = Usage(),
+    val statsEntry: String = "",
 )
 
 /** Labels stay visible by default; only an explicit Settings choice changes the hint style. */

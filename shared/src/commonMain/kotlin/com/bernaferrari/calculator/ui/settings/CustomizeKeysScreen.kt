@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,7 +134,8 @@ fun CustomizeKeysScreen(onNavigateBack: () -> Unit, viewModel: SettingsViewModel
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                val rowHeight = ((maxHeight - 56.dp) / rows.size).coerceIn(52.dp, 84.dp)
+                val minimumHeight = with(LocalDensity.current) { 68.sp.toDp() }
+                val rowHeight = ((maxHeight - 56.dp) / rows.size).coerceIn(72.dp, 90.dp).coerceAtLeast(minimumHeight)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
@@ -258,6 +261,14 @@ private fun KeyTile(spec: Spec, original: Spec, customized: Boolean, onClick: ()
                 color = if (spec.blank) content.copy(alpha = 0.6f) else content,
                 maxLines = 1,
             )
+            spec.up?.let {
+                Text("↑ ${it.label}", modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            spec.down?.let {
+                Text("↓ ${it.label}", modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

@@ -28,7 +28,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
@@ -56,7 +55,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -78,16 +76,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.semantics.disabled
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 
 enum class Swipe { Up, Down }
-
-/** Extra width (each side) of the options popup, so a refusing bubble can shake without clipping. */
-private val ShakeRoom = 40.dp
 
 /** How far the key's face (label and hints) sits in from its top and bottom edges. */
 private val FaceInset = 7.dp
@@ -136,7 +135,6 @@ fun KeyCell(
     var selection by remember { mutableStateOf<Swipe?>(null) }
     // Holding a key (without flicking) reveals both of its functions so nothing is a guess.
     var revealed by remember { mutableStateOf(false) }
-    var keyWidth by remember { mutableFloatStateOf(0f) }
     var keyHeight by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -152,7 +150,6 @@ fun KeyCell(
             // The key under the finger draws above its neighbours so enlarged hints are never cut off.
             .onSizeChanged {
                 keyHeight = it.height.toFloat()
-                keyWidth = it.width.toFloat()
             }
             .zIndex(if (pressed.value > 0f || drag.value != 0f) 1f else 0f)
             .onFocusChanged { focused = it.isFocused }
@@ -177,9 +174,12 @@ fun KeyCell(
             }
             .focusable(enabled = interactive)
             .semantics(mergeDescendants = true) {
-                if (!interactive) return@semantics
                 role = Role.Button
                 contentDescription = description
+                if (!interactive) {
+                    disabled()
+                    return@semantics
+                }
                 if (primaryEnabled) onClick { currentOnClick(); true }
                 if (onLongClick != null) onLongClick { currentOnLongClick?.invoke(); true }
                 val actions = listOfNotNull(
@@ -386,16 +386,13 @@ fun KeyCell(
                 up = up,
                 down = down,
                 selection = selection,
-                keyWidth = keyWidth,
-                keyHeight = keyHeight,
             )
         }
     }
 }
 
 /**
- * The functions hiding on a key, shown while it is held or flicked: the up function in a pill
- * above the key, the down one below. The one the finger is heading to fills with the accent.
+ * Keep both directions together above the finger, or below the key when the top edge is close.
  */
 @Composable
 private fun FunctionOptions(
@@ -403,25 +400,30 @@ private fun FunctionOptions(
     up: Hint?,
     down: Hint?,
     selection: Swipe?,
-    keyWidth: Float,
-    keyHeight: Float,
 ) {
-    val density = LocalDensity.current
+    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val position = remember(gap) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val left = anchorBounds.center.x - popupContentSize.width / 2
+                val above = anchorBounds.top - gap - popupContentSize.height
+                val top = if (above >= 0) above else anchorBounds.bottom + gap
+                return IntOffset(left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                    top.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+            }
+        }
+    }
     val reduceMotion = LocalReduceMotion.current
-    val pill = 52.dp
-    val gap = 6.dp
-    Popup(alignment = Alignment.Center, properties = PopupProperties(clippingEnabled = false)) {
+    Popup(popupPositionProvider = position) {
         AnimatedVisibility(
             visibleState = visible,
             enter = if (reduceMotion) fadeIn(tween(90)) else fadeIn(tween(90)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), initialScale = 0.7f),
             exit = if (reduceMotion) fadeOut(tween(120)) else fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
         ) {
-            with(density) {
-                // The popup is its own window and clips to its size: leave room around the key so a
-                // shaking bubble and its shadow never get cut, even on the edge keys.
-                Box(Modifier.size(width = keyWidth.toDp().coerceAtLeast(pill) + ShakeRoom * 2, height = keyHeight.toDp() + (pill + gap) * 2)) {
-                    if (up != null) OptionPill(up.label, selection == Swipe.Up, up.enabled, Modifier.align(Alignment.TopCenter))
-                    if (down != null) OptionPill(down.label, selection == Swipe.Down, down.enabled, Modifier.align(Alignment.BottomCenter))
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.onSurface) {
+                Column(Modifier.padding(4.dp)) {
+                    if (up != null) OptionPill("↑  ${up.label}", selection == Swipe.Up, up.enabled, Modifier)
+                    if (down != null) OptionPill("↓  ${down.label}", selection == Swipe.Down, down.enabled, Modifier)
                 }
             }
         }
@@ -459,7 +461,8 @@ private fun OptionPill(label: String, selected: Boolean, enabled: Boolean, modif
             }
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .size(height = 52.dp, width = 84.dp),
+            .widthIn(min = 84.dp, max = 240.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             label,

@@ -276,7 +276,7 @@
     <string name="accessibility_more_options">更多選項</string>
     <string name="programmer_edit_bits">編輯位元</string>
     <string name="stats_removed">已移除數值</string>
-    <string name="gesture_try_square_root">向下滑動 2 鍵輸入 √</string>
+    <string name="gesture_try_constants">向上滑動 6 鍵輸入 π，向下滑動輸入 e</string>
     <string name="gesture_dismiss_tip">關閉滑動提示</string>
     <string name="settings_pinned_tool">釘選的工具</string>
     <string name="settings_default_tools">預設工具</string>

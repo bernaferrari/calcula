@@ -120,6 +120,7 @@ import com.bernaferrari.calculator.domain.input.NumericDisplay
 import com.bernaferrari.calculator.domain.input.ResultDisplay
 import com.bernaferrari.calculator.domain.input.Span
 import com.bernaferrari.calculator.domain.math.CalcError
+import com.bernaferrari.calculator.domain.math.UserFunction
 import com.bernaferrari.calculator.platform.getPlainText
 import com.bernaferrari.calculator.domain.model.CalculationHistory
 import kotlinx.coroutines.delay
@@ -278,6 +279,7 @@ fun CalculatorDisplay(
                 LiveEntry(
                     entry = current,
                     formatter = formatter,
+                    functions = state.functions,
                     maxFontSize = entryMaxFontSize,
                     onCursorMoved = onCursorMoved,
                     onReplace = onReplace,
@@ -301,6 +303,7 @@ fun CalculatorDisplay(
 private fun LiveEntry(
     entry: Entry,
     formatter: DisplayFormatter,
+    functions: List<UserFunction>,
     maxFontSize: TextUnit,
     onCursorMoved: (Int) -> Unit,
     onReplace: (start: Int, end: Int, text: String) -> Unit,
@@ -326,13 +329,17 @@ private fun LiveEntry(
         snapshotFlow { digitsScroll.maxValue > 0 && digitsScroll.value == digitsScroll.maxValue && !digitsScroll.isScrollInProgress }
             .collect { atEnd -> if (atEnd) requestMore() }
     }
-    val formatted = remember(entry.text, entry.openParentheses, entry.resultShown, formatColors, formatter) {
-        formatter.format(entry.text, if (entry.resultShown) 0 else entry.openParentheses, formatColors, breakable = true)
+    val ghostParens = if (entry.resultShown) 0 else entry.openParentheses
+    val expression = remember(entry.text, ghostParens, formatColors, formatter, functions) {
+        formatter.format(entry.text, ghostParens, formatColors, breakable = true)
+            .withRadicals(entry.text, ghostParens, functions)
     }
+    val formatted = expression.formatted
     // Like any Android text field: double-tap selects a number or function, hold selects it all,
     // and the system bar offers copy, cut, paste and select all. The selection lives in the
     // calculator (keys act on it); here it's turned into display offsets. Empty = paste only.
     val prefixLength = if (result == null) 0 else 2
+    val radicals = remember(expression, prefixLength) { expression.roots.map { it.shift(prefixLength) } }
     val raw = { offset: Int -> formatted.displayToRaw[(offset - prefixLength).coerceIn(0, formatted.displayToRaw.lastIndex)] }
     val display = { offset: Int -> formatted.rawToDisplay[offset.coerceIn(0, entry.text.length)] + prefixLength }
     val selection = entry.selection?.let { TextRange(display(it.start), display(it.end)) }
@@ -389,10 +396,29 @@ private fun LiveEntry(
                     .pointerInput(Unit) { detectTapGestures(onLongPress = { select(TextRange(0)) }) },
             )
         } else if (showExact && exactForm != null) {
-            FitText(
-                "= $exactForm", entryStyle(maxFontSize, GoogleSansFlex).copy(color = colors.onSurface),
-                maxSize = maxFontSize, minSize = 18.sp, modifier = Modifier.fillMaxWidth(),
-            )
+            val exact = remember(exactForm, formatter) {
+                formatter.format(exactForm, 0, null, breakable = true)
+                    .withRadicals(exactForm.replace('⁄', '÷'), 0, emptyList())
+            }
+            val exactRadicals = remember(exact) { exact.roots.map { it.shift(2) } }
+            if (exactRadicals.isEmpty()) {
+                FitText(
+                    "= $exactForm", entryStyle(maxFontSize, GoogleSansFlex).copy(color = colors.onSurface),
+                    maxSize = maxFontSize, minSize = 18.sp, modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                ExpressionText(
+                    text = buildAnnotatedString { append("= "); append(exact.formatted.text) },
+                    cursor = null,
+                    maxFontSize = maxFontSize,
+                    color = colors.onSurface,
+                    onTap = {},
+                    selection = null,
+                    onSelect = {},
+                    onAnchor = {},
+                    radicals = exactRadicals,
+                )
+            }
         } else if (result != null && extended != null) {
             Row(Modifier.fillMaxWidth().horizontalScroll(digitsScroll), horizontalArrangement = Arrangement.End) {
                 Text(
@@ -422,6 +448,7 @@ private fun LiveEntry(
                 selection = selection,
                 onSelect = { select(it) },
                 onAnchor = { anchor = it },
+                radicals = radicals,
             )
         }
         val error = entry.error

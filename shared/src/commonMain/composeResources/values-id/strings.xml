@@ -276,7 +276,7 @@
     <string name="accessibility_more_options">Opsi lainnya</string>
     <string name="programmer_edit_bits">Edit bit</string>
     <string name="stats_removed">Nilai dihapus</string>
-    <string name="gesture_try_square_root">Geser 2 ke bawah untuk √</string>
+    <string name="gesture_try_constants">Geser 6 ke atas untuk π atau ke bawah untuk e</string>
     <string name="gesture_dismiss_tip">Tutup petunjuk geser</string>
     <string name="settings_pinned_tool">Alat yang disematkan</string>
     <string name="settings_default_tools">Alat bawaan</string>

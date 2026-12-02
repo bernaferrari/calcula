@@ -276,7 +276,7 @@
     <string name="accessibility_more_options">옵션 더보기</string>
     <string name="programmer_edit_bits">비트 편집</string>
     <string name="stats_removed">값을 삭제했습니다</string>
-    <string name="gesture_try_square_root">2를 아래로 밀어 √를 입력하세요</string>
+    <string name="gesture_try_constants">6을 위로 밀면 π, 아래로 밀면 e가 입력돼요</string>
     <string name="gesture_dismiss_tip">밀기 팁 닫기</string>
     <string name="settings_pinned_tool">고정 도구</string>
     <string name="settings_default_tools">기본 도구</string>

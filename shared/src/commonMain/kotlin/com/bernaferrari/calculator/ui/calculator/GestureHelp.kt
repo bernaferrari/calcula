@@ -51,7 +51,7 @@ internal fun FlickCoach(onDismiss: () -> Unit) {
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(Res.string.gesture_try_square_root),
+                stringResource(Res.string.gesture_try_constants),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }.padding(vertical = 8.dp),
             )

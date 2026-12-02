@@ -27,6 +27,21 @@ class StatisticsViewModelTest {
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
+    @Test fun unfinishedCorrectionSurvivesReopening() = runTest {
+        val prefs = MemoryPreferences(listOf("12", "34"))
+        val first = StatisticsViewModel(prefs, backgroundScope)
+        first.onDelete()
+        first.onDelete()
+        first.viewModelScope.cancel()
+        val reopened = StatisticsViewModel(prefs, backgroundScope)
+        assertEquals(StatsState(listOf("12"), "3"), reopened.state.value)
+        reopened.onDigit('5')
+        reopened.onAdd()
+        assertEquals(listOf("12", "35"), prefs.state.value.statsData)
+        assertEquals("", prefs.state.value.statsEntry)
+        reopened.viewModelScope.cancel()
+    }
+
     @Test fun deletingAnEntryReopensThePreviousValueOnlyOnTheNextPress() {
         val prefs = MemoryPreferences(listOf("12", "34"))
         val vm = StatisticsViewModel(prefs, kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher()))

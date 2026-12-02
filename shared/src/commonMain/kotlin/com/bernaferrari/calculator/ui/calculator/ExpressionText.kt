@@ -30,12 +30,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -70,8 +75,15 @@ internal fun ExpressionText(
     onSelect: (TextRange) -> Unit,
     /** Where the selection sits on screen, for the copy/paste bar. */
     onAnchor: (Rect) -> Unit,
+    radicals: List<RadicalSpan> = emptyList(),
 ) {
     val measurer = rememberTextMeasurer()
+    val rendered = remember(text, radicals) {
+        if (radicals.isEmpty()) text else buildAnnotatedString {
+            append(text)
+            for (radical in radicals) addStyle(SpanStyle(color = Color.Transparent), radical.mark, radical.mark + 1)
+        }
+    }
     val cursorColor = MaterialTheme.colorScheme.primary
     val blink = remember { Animatable(1f) }
     val reduceMotion = LocalReduceMotion.current
@@ -90,14 +102,40 @@ internal fun ExpressionText(
         val family = GoogleSansFlex
         // A few steady sizes rather than a shrink on every key: the number holds still while you
         // type and only steps down when a step is needed, then wraps past the smallest.
-        val target = remember(text, width, maxFontSize, family) {
+        val level = radicals.maxOfOrNull { it.level }
+        fun style(size: TextUnit): TextStyle = entryStyle(size, family).let {
+            if (level == null) it else it.copy(
+                lineBreak = LineBreak.Paragraph,
+                lineHeight = size * (1.24f + RadicalLevelStep * level),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Bottom, LineHeightStyle.Trim.None),
+                textDirection = TextDirection.Ltr,
+            )
+        }
+        val target = remember(rendered, width, maxFontSize, family, level) {
             val steps = EntrySteps.map { maxFontSize.value * it }
-            steps.firstOrNull { size ->
-                measurer.measure(text, entryStyle(size.sp, family), maxLines = 1, softWrap = false, constraints = Constraints()).size.width <= width
-            } ?: steps.last()
+            val singleLine = steps.firstOrNull { size ->
+                measurer.measure(rendered, style(size.sp), maxLines = 1, softWrap = false, constraints = Constraints()).size.width <= width
+            }
+            val minimum = steps.last()
+            if (singleLine != null) singleLine
+            else if (level == null) minimum
+            else {
+                // Give a wrapped expression one smaller step to keep a tail of closing parens with its operand.
+                val constraints = Constraints(maxWidth = width)
+                val wrapped = measurer.measure(rendered, style(minimum.sp), constraints = constraints)
+                if (!wrapped.hasClosingParensOnSeparateLine()) minimum
+                else {
+                    val smaller = minimum * 0.9f
+                    val compact = measurer.measure(rendered, style(smaller.sp), constraints = constraints)
+                    if (compact.hasClosingParensOnSeparateLine()) minimum else smaller
+                }
+            }
         }
         val animated by animateFloatAsState(target, tween(160), label = "entrySize")
         val fontSize = (if (LocalReduceMotion.current) target else animated).sp
+        val cubeIndex = if (radicals.any { it.cube }) remember(measurer, fontSize, family) {
+            measurer.measure("3", TextStyle(fontFamily = family, fontSize = fontSize * 0.3f))
+        } else null
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         val currentOnTap by rememberUpdatedState(onTap)
         val currentOnSelect by rememberUpdatedState(onSelect)
@@ -115,8 +153,8 @@ internal fun ExpressionText(
             onAnchor(bounds.translate(c.positionInRoot()))
         }
         Text(
-            text = text,
-            style = entryStyle(fontSize, GoogleSansFlex),
+            text = rendered,
+            style = style(fontSize),
             color = color,
             onTextLayout = { layout = it },
             modifier = Modifier
@@ -140,7 +178,7 @@ internal fun ExpressionText(
                     )
                 }
                 .drawWithContent {
-                    val l = layout
+                    val l = layout?.takeIf { it.layoutInput.text == rendered }
                     if (l != null && selection != null) {
                         val len = l.layoutInput.text.length
                         val min = selection.min.coerceIn(0, len)
@@ -148,7 +186,9 @@ internal fun ExpressionText(
                         if (min != max) drawPath(l.getPathForRange(min, max), selectionColor)
                     }
                     drawContent()
-                    if (l == null || selection != null) return@drawWithContent
+                    if (l == null) return@drawWithContent
+                    if (radicals.isNotEmpty()) drawRadicals(l, radicals, fontSize.toPx(), color, cubeIndex)
+                    if (selection != null) return@drawWithContent
                     if (cursor == null || cursor > l.layoutInput.text.length) return@drawWithContent
                     val rect = l.getCursorRect(cursor)
                     val w = 2.5.dp.toPx()
@@ -160,6 +200,13 @@ internal fun ExpressionText(
                 },
         )
     }
+}
+
+internal fun TextLayoutResult.hasClosingParensOnSeparateLine(): Boolean {
+    if (lineCount < 2) return false
+    val last = lineCount - 1
+    val tail = layoutInput.text.text.substring(getLineStart(last), getLineEnd(last, visibleEnd = true)).trim()
+    return tail.isNotEmpty() && tail.all { it == ')' }
 }
 
 /** The number or function name under [position], or the single symbol there. */

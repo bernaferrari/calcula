@@ -43,11 +43,7 @@ object UserFunctions {
                 i += builtin.length + 1
                 continue
             }
-            val fn = functions.firstOrNull { f ->
-                // xtip(x) multiplies implicitly like xsin(x) does; a trailing letter of an ordinary
-                // word never opens a call.
-                text.startsWith(f.name + "(", i) && (i == 0 || text[i - 1] !in 'a'..'z' || text[i - 1] in "exyabcd")
-            }
+            val fn = callAt(text, i, functions)
             if (fn == null) {
                 out.append(text[i]); i++; continue
             }
@@ -69,6 +65,12 @@ object UserFunctions {
             i = if (j < text.length) j + 1 else text.length
         }
         return out.toString()
+    }
+
+    internal fun callAt(text: String, index: Int, functions: List<UserFunction>): UserFunction? {
+        // A variable can multiply a call implicitly, but the end of an ordinary word can't open one.
+        if (index > 0 && text[index - 1] in 'a'..'z' && text[index - 1] !in "exyabcd") return null
+        return functions.firstOrNull { text.startsWith(it.name + "(", index) }
     }
 
     /** Variables can multiply implicitly (`xx`, `xsin(x)`); function names stay intact. */

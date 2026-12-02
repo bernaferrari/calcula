@@ -11,6 +11,37 @@ import kotlin.test.Test
 class ConverterViewModelTest {
     private fun vm() = ConverterViewModel(SavedStateHandle())
 
+    @Test fun changingSignTwicePreservesTheFullSeed() {
+        val vm = vm()
+        vm.seed("1234567890123456")
+        val before = vm.state.value.valueForCalculator
+        vm.onNegate()
+        assertEquals(Decimal("-1234567890123456"), vm.state.value.inputValue)
+        vm.onNegate()
+        assertEquals(before, vm.state.value.valueForCalculator)
+    }
+
+    @Test fun changingTheSignOfAConvertedRowKeepsTheOriginalPairAcrossRestore() {
+        val saved = SavedStateHandle()
+        val vm = ConverterViewModel(saved)
+        vm.seed("1")
+        vm.onActivate(top = false)
+        vm.onNegate()
+        assertTrue(vm.state.value.inputValue!!.signum() < 0)
+        val restored = ConverterViewModel(saved)
+        assertEquals(vm.state.value.inputValue, restored.state.value.inputValue)
+        restored.onNegate()
+        assertEquals("1", restored.state.value.valueForCalculator)
+    }
+
+    @Test fun freezingPointIsExactWhenSentToCalculator() {
+        val vm = vm()
+        vm.onCategory(Category.TEMPERATURE)
+        vm.seed("0")
+        assertEquals(ConversionResult("32", false), vm.state.value.result)
+        assertEquals("32", vm.state.value.valueForCalculator)
+    }
+
     @Test fun typesIntoTopAndConvertsToBottom() {
         val vm = vm()
         vm.onClear()
