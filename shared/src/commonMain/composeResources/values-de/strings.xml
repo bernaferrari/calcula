@@ -279,7 +279,7 @@
     <string name="accessibility_more_options">Weitere Optionen</string>
     <string name="programmer_edit_bits">Bits bearbeiten</string>
     <string name="stats_removed">Werte entfernt</string>
-    <string name="gesture_try_square_root">2 nach unten wischen für √</string>
+    <string name="gesture_try_constants">6 nach oben für π oder nach unten für e wischen</string>
     <string name="gesture_dismiss_tip">Wischhinweis schließen</string>
     <string name="settings_pinned_tool">Angeheftetes Werkzeug</string>
     <string name="settings_default_tools">Standardwerkzeuge</string>

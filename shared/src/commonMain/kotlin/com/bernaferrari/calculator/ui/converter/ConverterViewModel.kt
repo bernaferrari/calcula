@@ -31,12 +31,19 @@ data class ConverterState(
     val carriedInput: String? = null,
     /** Value of the other row before focus switched, so reversing focus needs no second conversion. */
     val carriedOutput: String? = null,
+    /** The original pair stays intact so toggling ± twice also restores the reverse conversion. */
+    val carriedNegated: Boolean = false,
 ) {
-    internal val inputValue: Decimal? get() = decimalValue(carriedInput ?: input)
+    internal val inputValue: Decimal?
+        get() {
+            val original = carriedInput ?: return decimalValue(input)
+            val value = decimalValue(original) ?: return null
+            return if (carriedNegated) value.negate() else value
+        }
 
     internal val converted: Decimal?
         get() {
-            carriedOutput?.let(::decimalValue)?.let { return it }
+            if (!carriedNegated) carriedOutput?.let(::decimalValue)?.let { return it }
             val value = inputValue ?: return null
             val (from, to) = if (topActive) top to bottom else bottom to top
             return Units.convert(value, from, to)
@@ -89,7 +96,7 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         if (saved.get<String>("seed") == value) return
         saved["seed"] = value
         val seed = value.replace('−', '-').toDecimalOrNull() ?: return
-        set(_state.value.copy(input = formatConversion(seed), topActive = true, carriedInput = value, carriedOutput = null))
+        set(_state.value.copy(input = formatConversion(seed), topActive = true, carriedInput = value, carriedOutput = null, carriedNegated = false))
     }
 
     fun onSwap() = set(_state.value.let { it.copy(top = it.bottom, bottom = it.top, carriedOutput = null) })
@@ -104,6 +111,7 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
             input = converted?.let(::formatConversion).orEmpty(),
             carriedInput = converted?.let(NumberFormatter::exact),
             carriedOutput = s.inputValue?.let(NumberFormatter::exact),
+            carriedNegated = false,
         ))
     }
 
@@ -123,7 +131,11 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
 
     fun onClear() = edit { "" }
 
-    fun onNegate() = edit { if (it.startsWith("−")) it.drop(1) else "−$it" }
+    fun onNegate() {
+        val current = _state.value
+        val input = if (current.input.startsWith("−")) current.input.drop(1) else "−${current.input}"
+        set(current.copy(input = input, carriedNegated = current.carriedInput != null && !current.carriedNegated))
+    }
 
     // Scientific notation is expanded for typing — except huge exponents, whose plain string would be a kilometer of zeros.
     private fun editable(text: String): String =
@@ -139,7 +151,7 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         val current = _state.value
         val before = editable(current.input)
         val after = change(before)
-        if (after != before) set(current.copy(input = after, carriedInput = null, carriedOutput = null))
+        if (after != before) set(current.copy(input = after, carriedInput = null, carriedOutput = null, carriedNegated = false))
     }
 
     private fun set(state: ConverterState) {
@@ -156,6 +168,7 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
         saved["topActive"] = s.topActive
         saved["carriedInput"] = s.carriedInput
         saved["carriedOutput"] = s.carriedOutput
+        saved["carriedNegated"] = s.carriedNegated
     }
 
     private fun restore(): ConverterState {
@@ -169,6 +182,7 @@ class ConverterViewModel(private val saved: SavedStateHandle) : ViewModel() {
             topActive = saved["topActive"] ?: true,
             carriedInput = saved["carriedInput"],
             carriedOutput = saved["carriedOutput"],
+            carriedNegated = saved["carriedNegated"] ?: false,
         )
     }
 }

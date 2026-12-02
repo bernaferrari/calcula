@@ -587,7 +587,7 @@ class CalculatorViewModel(
 
     /** A function picked by a flick or from the ƒ layer. */
     fun onSwipeKey(key: Key) {
-        if (key == Key.SQRT && !settings.value.swipeHintSeen) onSwipeHintSeen()
+        if ((key == Key.PI || key == Key.E) && !settings.value.swipeHintSeen) onSwipeHintSeen()
         pendingFlicks++
         onKey(key)
     }

@@ -14,6 +14,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import com.bernaferrari.calculator.domain.model.PinnedTool
 import com.bernaferrari.calculator.ui.calculator.ToolActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +24,9 @@ import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.programmer.WordSize
 import com.bernaferrari.calculator.ui.programmer.BitEditor
 import com.bernaferrari.calculator.ui.programmer.BitGrid
+import com.bernaferrari.calculator.platform.AndroidPlatform
+import com.bernaferrari.calculator.ui.stats.StatisticsScreen
+import com.bernaferrari.calculator.ui.stats.StatisticsViewModel
 import com.bernaferrari.calculator.ui.stats.StatTile
 import com.bernaferrari.calculator.resources.Res
 import com.bernaferrari.calculator.resources.stats_sum
@@ -36,6 +42,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bernaferrari.calculator.ui.calculator.RadicalSpan
+import com.bernaferrari.calculator.ui.calculator.radicalSegments
+import com.bernaferrari.calculator.ui.calculator.withRadicals
 import androidx.lifecycle.SavedStateHandle
 import com.bernaferrari.calculator.data.GraphDocument
 import com.bernaferrari.calculator.data.GraphStore
@@ -83,6 +93,45 @@ class ComposeSmokeTest {
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { Dispatchers.resetMain() }
 
+
+    @Test fun nestedRadicalBarsStaggerAndEndAtTheirOwnClosingParens() {
+        val text = "√(1+√(9))+5"
+        var layout: androidx.compose.ui.text.TextLayoutResult? = null
+        compose.setContent {
+            CalculatorTheme {
+                androidx.compose.material3.Text(text, fontSize = 32.sp, lineHeight = 52.sp, onTextLayout = { layout = it })
+            }
+        }
+        compose.waitForIdle()
+        val shape = checkNotNull(layout)
+        val em = with(shape.layoutInput.density) { 32.sp.toPx() }
+        val formatter = DisplayFormatter()
+        val spans = formatter.format(text, 0, null).withRadicals(text, 0, emptyList()).roots
+        val inner = shape.radicalSegments(spans[0], em, 1f).single()
+        val outer = shape.radicalSegments(spans[1], em, 1f).single()
+        assertTrue(outer.top < inner.top)
+        assertEquals(shape.getBoundingBox(8).right, outer.right)
+        assertEquals(shape.getBoundingBox(7).right, inner.right)
+    }
+
+    @Test fun radicalBarContinuesOnEachLaidOutLine() {
+        val text = "√(123 +\n456 + 789 + 0)"
+        var layout: androidx.compose.ui.text.TextLayoutResult? = null
+        compose.setContent {
+            CalculatorTheme {
+                androidx.compose.material3.Text(text, fontSize = 32.sp, lineHeight = 48.sp,
+                    onTextLayout = { layout = it })
+            }
+        }
+        compose.waitForIdle()
+        val shape = checkNotNull(layout)
+        val em = with(shape.layoutInput.density) { 32.sp.toPx() }
+        val span = RadicalSpan(0, text.length, 0, false)
+        val segments = shape.radicalSegments(span, em, 1f)
+        assertTrue(segments.size > 1)
+        assertTrue(segments.first().hook != null)
+        assertTrue(segments.drop(1).all { it.hook == null && it.right > it.left })
+    }
 
     @Test fun wordAtSelectsWholeGroupedNumber() {
         var layout: androidx.compose.ui.text.TextLayoutResult? = null
@@ -287,6 +336,22 @@ class ComposeSmokeTest {
         compose.onNodeWithText("sin", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("7").performTouchInput { swipeUp(durationMillis = 100) }
         compose.runOnIdle { assertEquals(Key.SIN, function) }
+    }
+
+    @Test fun statisticsAddOnlyAcceptsAnEntryOnce() {
+        AndroidPlatform.init(org.robolectric.RuntimeEnvironment.getApplication())
+        val dispatcher = UnconfinedTestDispatcher()
+        val prefs = StoredPreferencesRepository(MemoryStringStore(), dispatcher)
+        val vm = StatisticsViewModel(prefs, CoroutineScope(dispatcher))
+        compose.setContent {
+            CalculatorTheme { StatisticsScreen(onNavigateBack = {}, onUse = {}, viewModel = vm) }
+        }
+        val add = compose.onNodeWithContentDescription("Add")
+        add.assertIsNotEnabled().assertHasNoClickAction()
+        compose.onNodeWithContentDescription("3").performClick()
+        add.assertIsEnabled().performClick()
+        add.assertIsNotEnabled().assertHasNoClickAction()
+        compose.runOnIdle { assertEquals(listOf("3"), vm.state.value.values) }
     }
 
     @Test fun statisticsTileTransfersAllDigits() {

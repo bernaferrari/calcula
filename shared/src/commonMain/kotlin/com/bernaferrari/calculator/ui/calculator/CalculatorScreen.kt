@@ -552,7 +552,8 @@ Column(Modifier.fillMaxSize()) {
         SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
     }
     val showFlickCoach = !state.swipeHintSeen && !historyOpen && layer == FunctionLayer.Off &&
-        "D2.down" !in state.flicks && "D2.tap" !in state.flicks && Key.SQRT !in state.inert && maxHeight >= 500.dp
+        "D6.up" !in state.flicks && "D6.down" !in state.flicks && "D6.tap" !in state.flicks &&
+        Key.PI !in state.inert && Key.E !in state.inert && maxHeight >= 500.dp
     if (showFlickCoach) FlickCoach(onDismiss = viewModel::onSwipeHintSeen)
     ToolRow(
         historyOpen = historyOpen,
@@ -608,7 +609,7 @@ Column(Modifier.fillMaxSize()) {
         },
         onClearAll = { viewModel.onKey(Key.CLEAR) },
         hints = state.flickHints,
-        coachKey = Key.D2.takeIf { showFlickCoach },
+        coachKey = Key.D6.takeIf { showFlickCoach },
         inert = state.inert,
         rpn = state.rpn,
         onMemory = if (state.memoryKeys) viewModel::onMemory else null,

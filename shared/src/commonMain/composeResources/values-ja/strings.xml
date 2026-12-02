@@ -276,7 +276,7 @@
     <string name="accessibility_more_options">その他のオプション</string>
     <string name="programmer_edit_bits">ビットを編集</string>
     <string name="stats_removed">値を削除しました</string>
-    <string name="gesture_try_square_root">2 を下にフリックして √ を入力</string>
+    <string name="gesture_try_constants">6 を上にフリックで π、下にフリックで e</string>
     <string name="gesture_dismiss_tip">フリックのヒントを閉じる</string>
     <string name="settings_pinned_tool">固定するツール</string>
     <string name="settings_default_tools">既定のツール</string>

@@ -279,7 +279,7 @@
     <string name="accessibility_more_options">Plus d’options</string>
     <string name="programmer_edit_bits">Modifier les bits</string>
     <string name="stats_removed">Valeurs supprimées</string>
-    <string name="gesture_try_square_root">Glissez 2 vers le bas pour √</string>
+    <string name="gesture_try_constants">Glissez 6 vers le haut pour π ou vers le bas pour e</string>
     <string name="gesture_dismiss_tip">Fermer le conseil de geste</string>
     <string name="settings_pinned_tool">Outil épinglé</string>
     <string name="settings_default_tools">Outils par défaut</string>

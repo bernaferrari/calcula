@@ -40,13 +40,38 @@ internal object Tokenizer {
         // The person's own functions are rewritten into what they mean first.
         val input = UserFunctions.expand(raw, functions)
         ExpressionLimits.check(input)
+        return buildList { scan(input, answer, additionalAnswers, this) }
+    }
+
+    /** Source offsets for display. Keep custom calls intact and retain the readable prefix while editing. */
+    fun locatedTokens(raw: String, functions: List<UserFunction>, ranges: MutableList<IntRange>): List<Token> {
         val tokens = mutableListOf<Token>()
+        try {
+            ExpressionLimits.check(raw)
+            scan(raw, null, emptyList(), tokens, functions.sortedByDescending { it.name.length }) { ranges += it }
+        } catch (_: CalcException) {
+            // The last part of the expression may still be incomplete.
+        }
+        return tokens
+    }
+
+    private fun scan(
+        input: String,
+        answer: Token.Num?,
+        additionalAnswers: List<Token.Num>,
+        tokens: MutableList<Token>,
+        sourceFunctions: List<UserFunction> = emptyList(),
+        onToken: ((IntRange) -> Unit)? = null,
+    ) {
         var i = 0
         while (i < input.length) {
             if (tokens.size >= 256) throw CalcException(CalcError.SYNTAX)
+            val start = i
             val c = input[i]
+            val sourceFunction = if (sourceFunctions.isEmpty()) null else UserFunctions.callAt(input, i, sourceFunctions)
             when {
-                c.isWhitespace() -> i++
+                c.isWhitespace() -> { i++; continue }
+                sourceFunction != null -> { tokens += Token.Func(sourceFunction.name); i += sourceFunction.name.length }
                 c in BOUND_ANSWER..BOUND_LAST -> {
                     val index = c - BOUND_ANSWER
                     tokens += (if (index == 0) answer else additionalAnswers.getOrNull(index - 1)) ?: throw CalcException(CalcError.SYNTAX)
@@ -83,8 +108,8 @@ internal object Tokenizer {
                     }
                 }
             }
+            onToken?.invoke(start until i)
         }
-        return tokens
     }
 
     /**
