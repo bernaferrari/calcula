@@ -2,6 +2,8 @@ package com.bernaferrari.calculator.data
 
 import com.bernaferrari.calculator.platform.StringStore
 import com.bernaferrari.calculator.domain.model.*
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -18,6 +20,74 @@ class MemoryStringStore : StringStore {
 }
 
 class RepositoryTest {
+    @Test fun sessionFallbackRetriesWritesAndProtectsUnreadableData() {
+        val disk = MemoryStringStore()
+        disk.put("history", "original")
+        disk.put("preferences", "old")
+        var offline = true
+        var warnings = 0
+        val store = SessionStore(object : StringStore {
+            override fun get(key: String): String? {
+                check(!offline)
+                return disk.get(key)
+            }
+
+            override fun put(key: String, value: String?) {
+                check(!offline)
+                disk.put(key, value)
+            }
+        }) { warnings++ }
+        assertNull(store.get("history"))
+        store.put("preferences", null)
+        assertEquals(2, warnings)
+        offline = false
+        assertNull(store.get("preferences"))
+        store.put("preferences", "new")
+        assertEquals("new", disk.get("preferences"))
+        store.put("history", "local")
+        assertEquals("original", disk.get("history"))
+        assertEquals("local", store.get("history"))
+    }
+
+    @Test fun clearCapturesPendingWriteAndUndoCommitsOnce() = runTest {
+        val storage = MemoryStringStore()
+        var writes = 0
+        val store = object : StringStore by storage {
+            override fun put(key: String, value: String?) {
+                if (key == "history") writes++
+                storage.put(key, value)
+            }
+        }
+        val repo = StoredHistoryRepository(store, kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        repo.insertCalculation(CalculationHistory(expression = "1+1", result = "2", timestamp = 1))
+        // Start an insert and suspend at the dispatch to storage with the writer lock held.
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            repo.insertCalculation(CalculationHistory(expression = "2+2", result = "4", timestamp = 2))
+        }
+        val removed = repo.clearAllHistory()
+        pending.await()
+        assertEquals(listOf("4", "2"), removed.map { it.result })
+        assertEquals(0, repo.getHistoryCount())
+        repo.insertCalculation(CalculationHistory(expression = "3+3", result = "6", timestamp = 3))
+        writes = 0
+        repo.restoreHistory(removed)
+        assertEquals(1, writes)
+        repo.restoreHistory(removed)
+        assertEquals(listOf("6", "4", "2"), StoredHistoryRepository(store).getAllHistory().first().map { it.result })
+    }
+
+    @Test fun staleNoteCannotResurrectDeletionAndUndoKeepsLatestNote() = runTest {
+        val repo = StoredHistoryRepository(MemoryStringStore())
+        repo.insertCalculation(CalculationHistory(expression = "2+2", result = "4"))
+        val stale = repo.getAllHistory().first().single()
+        repo.updateNote(stale.id, "new")
+        val removed = assertNotNull(repo.deleteCalculation(stale))
+        repo.updateNote(stale.id, "late")
+        assertEquals(0, repo.getHistoryCount())
+        repo.restoreHistory(listOf(removed))
+        assertEquals("new", repo.getAllHistory().first().single().note)
+    }
+
     @Test fun sameTimestampRowsOrderByIdAndEveryTimestampIsWritten() = runTest {
         val store = MemoryStringStore()
         val repository = StoredHistoryRepository(store)

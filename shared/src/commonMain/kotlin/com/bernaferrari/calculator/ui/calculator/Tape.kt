@@ -72,8 +72,7 @@ import com.bernaferrari.calculator.ui.theme.GoogleSansFlex
 import com.bernaferrari.calculator.platform.formatDate
 import kotlin.time.Clock
 import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
+import com.bernaferrari.calculator.platform.localEpochDay
 
 /** One row of the tape: either a calculation or, in history mode, the day it belongs to. */
 private sealed interface TapeRow {
@@ -391,4 +390,4 @@ private fun buildRows(history: List<CalculationHistory>, expanded: Boolean): Lis
 
 /** The local calendar day of [millis], as days since 1970, so neighbouring days differ by one. */
 private fun epochDay(millis: Long): Long =
-    Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays()
+    localEpochDay(Instant.fromEpochMilliseconds(millis))

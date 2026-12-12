@@ -1,6 +1,7 @@
 package com.bernaferrari.calculator.ui.calculator
 
 import com.bernaferrari.calculator.clearAndAwait
+import com.bernaferrari.calculator.platform.localEpochDay
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.bernaferrari.calculator.data.*
@@ -238,6 +239,28 @@ class CalculatorViewModelTest {
         assertFalse(history.getAllHistory().first().first().approximate)
     }
 
+    @Test fun editingHistoryKeepsTheDisplayedAngleUntilExplicitlyChanged() = runTest {
+        val calculator = vm()
+        calculator.loadExpression("sin(30)")
+        calculator.onKey(Key.EQUALS)
+        val entry = history.getAllHistory().first().single()
+        preferences.updateAngleUnit(AngleUnit.RADIANS)
+        calculator.onEditExpression(entry)
+        assertEquals(AngleUnit.DEGREES, calculator.state.first { !it.resultShown && it.text == "sin(30)" }.angleUnit)
+        listOf(Key.PLUS, Key.D0, Key.EQUALS).forEach(calculator::onKey)
+        assertEquals("0.5", calculator.state.first { it.resultShown }.text)
+        calculator.onEditExpression(entry)
+        calculator.onToggleAngleUnit()
+        calculator.onKey(Key.EQUALS)
+        assertTrue(calculator.state.first { it.resultShown }.text.startsWith("−0.988"))
+    }
+
+    @Test fun converterWaitsForEveryQueuedEquals() = runTest {
+        val calculator = vm(dispatcher = StandardTestDispatcher(testScheduler))
+        listOf(Key.D1, Key.PLUS, Key.D2, Key.EQUALS, Key.TIMES, Key.D3, Key.EQUALS).forEach(calculator::onKey)
+        assertEquals("9", calculator.numberForConverter())
+    }
+
     @Test fun cursorSurvivesRecreation() = runTest {
         val saved = SavedStateHandle()
         val original = vm(saved)
@@ -333,8 +356,12 @@ class CalculatorViewModelTest {
 
     @Test fun localEpochDayDiffersAcrossTimezonesAtTheSameInstant() {
         val instant = kotlin.time.Instant.parse("2026-06-15T01:30:00Z")
-        val losAngeles = localEpochDay(instant, kotlinx.datetime.TimeZone.of("America/Los_Angeles"))
-        val tokyo = localEpochDay(instant, kotlinx.datetime.TimeZone.of("Asia/Tokyo"))
+        val losAngeles = localEpochDay(instant, "America/Los_Angeles")
+        val tokyo = localEpochDay(instant, "Asia/Tokyo")
         assertEquals(tokyo, losAngeles + 1)
+        val summer = kotlin.time.Instant.parse("2026-06-15T07:30:00Z")
+        val winter = kotlin.time.Instant.parse("2026-01-15T07:30:00Z")
+        assertEquals(localEpochDay(summer, "UTC"), localEpochDay(summer, "America/Los_Angeles"))
+        assertEquals(localEpochDay(winter, "UTC") - 1, localEpochDay(winter, "America/Los_Angeles"))
     }
 }

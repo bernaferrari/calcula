@@ -235,6 +235,7 @@
     <string name="tape_note_add">Añadir nota</string>
     <string name="tape_note_edit">Editar nota</string>
     <string name="tape_note_hint">Alquiler a medias, súper…</string>
+    <string name="share_failed">No se pudo compartir. Inténtalo de nuevo.</string>
     <string name="history_share">Compartir</string>
     <string name="menu_statistics">Estadística</string>
     <string name="stats_count">Cantidad</string>
@@ -285,4 +286,5 @@
     <string name="settings_default_tools">Herramientas predeterminadas</string>
     <string name="graph_adjust_parameters">Ajustar parámetros</string>
     <string name="gesture_keyboard_shortcuts">Con un teclado físico, enfoca una tecla y pulsa Mayús + ↑ o Mayús + ↓ para usar su función alternativa.</string>
+    <string name="storage_warning">Almacenamiento no disponible. Los cambios podrían perderse al cerrar Calcula.</string>
 </resources>

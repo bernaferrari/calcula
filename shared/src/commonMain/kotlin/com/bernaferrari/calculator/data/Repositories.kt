@@ -160,22 +160,27 @@ class StoredHistoryRepository(
         source.orEmpty().maxOfOrNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull ?: 0L } ?: 0L,
     )
 
-    private suspend fun edit(change: (List<CalculationHistory>) -> List<CalculationHistory>) = writes.withLock {
-        var replayBudget = REPLAY_BUDGET
-        val next = change(entries.value).sortedWith(compareByDescending<CalculationHistory> { it.timestamp }.thenByDescending { it.id }).take(LIMIT).map { entry ->
-            val size = entry.answerOperand.orEmpty().length + entry.resultOperand.orEmpty().length
-            if (size <= replayBudget) {
-                replayBudget -= size
-                entry
-            } else entry.copy(answerOperand = Editor.withoutTree(entry.answerOperand), resultOperand = Editor.withoutTree(entry.resultOperand))
-        }
-        withContext(ioDispatcher) {
+    private suspend fun edit(change: (List<CalculationHistory>) -> List<CalculationHistory>) {
+        writes.withLock { commit(change(entries.value)) }
+    }
+
+    /** Caller holds writes until both the persisted document and the flow have advanced. */
+    private suspend fun commit(rows: List<CalculationHistory>) {
+        entries.value = withContext(ioDispatcher) {
+            var replayBudget = REPLAY_BUDGET
+            val next = rows.sortedWith(compareByDescending<CalculationHistory> { it.timestamp }.thenByDescending { it.id }).take(LIMIT).map { entry ->
+                val size = entry.answerOperand.orEmpty().length + entry.resultOperand.orEmpty().length
+                if (size <= replayBudget) {
+                    replayBudget -= size
+                    entry
+                } else entry.copy(answerOperand = Editor.withoutTree(entry.answerOperand), resultOperand = Editor.withoutTree(entry.resultOperand))
+            }
             if (!preserved && damaged && original != null) { store.preserveUnreadable(KEY, original); preserved = true }
             // Reserve IDs before saving entries. A failed write may skip an ID, but cannot reuse one.
             store.put(ID_KEY, lastId.toString())
             store.put(KEY, json.encodeToString(next))
+            next
         }
-        entries.value = next
     }
 
     override fun getAllHistory(): Flow<List<CalculationHistory>> = entries
@@ -193,9 +198,30 @@ class StoredHistoryRepository(
         list.filterNot { it.id == entry.id } + entry
     }
 
-    override suspend fun deleteCalculation(calculation: CalculationHistory) = edit { list -> list.filterNot { it.id == calculation.id } }
+    override suspend fun updateNote(id: Long, note: String?) = edit { rows ->
+        rows.map { if (it.id == id) it.copy(note = note) else it }
+    }
 
-    override suspend fun clearAllHistory() = edit { emptyList() }
+    override suspend fun deleteCalculation(calculation: CalculationHistory): CalculationHistory? = writes.withLock {
+        val removed = entries.value.firstOrNull { it.id == calculation.id } ?: return@withLock null
+        commit(entries.value.filterNot { it.id == removed.id })
+        removed
+    }
+
+    override suspend fun clearAllHistory(): List<CalculationHistory> = writes.withLock {
+        val removed = entries.value
+        commit(emptyList())
+        removed
+    }
+
+    override suspend fun restoreHistory(removed: List<CalculationHistory>) {
+        if (removed.isEmpty()) return
+        edit { current ->
+            // A repeated undo must never overwrite a note edited after the first restore.
+            lastId = maxOf(lastId, removed.maxOf { it.id })
+            (current + removed).distinctBy { it.id }
+        }
+    }
 
     override suspend fun deleteOldHistory(cutoffTime: Long) = edit { list -> list.filter { it.timestamp >= cutoffTime } }
 

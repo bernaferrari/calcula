@@ -235,6 +235,7 @@
     <string name="tape_note_add">添加备注</string>
     <string name="tape_note_edit">编辑备注</string>
     <string name="tape_note_hint">房租分摊、买菜……</string>
+    <string name="share_failed">无法分享，请重试。</string>
     <string name="history_share">分享</string>
     <string name="menu_statistics">统计</string>
     <string name="stats_count">个数</string>
@@ -282,4 +283,5 @@
     <string name="settings_default_tools">默认工具</string>
     <string name="graph_adjust_parameters">调整参数</string>
     <string name="gesture_keyboard_shortcuts">使用实体键盘时，将焦点移到按键，然后按 Shift + ↑ 或 Shift + ↓ 使用备用功能。</string>
+    <string name="storage_warning">存储空间不可用。关闭 Calcula 时，更改可能会丢失。</string>
 </resources>

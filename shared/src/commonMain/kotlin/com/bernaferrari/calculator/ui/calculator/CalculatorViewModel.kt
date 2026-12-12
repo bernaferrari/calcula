@@ -48,13 +48,12 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.datetime.toLocalDateTime
+import com.bernaferrari.calculator.platform.localEpochDay
 import com.bernaferrari.calculator.AppGraph
 import com.bernaferrari.calculator.domain.input.Rpn
 import com.bernaferrari.calculator.domain.input.RpnOutcome
 import com.bernaferrari.calculator.domain.input.RpnState
 import com.bernaferrari.calculator.domain.math.CalcEngine
-import com.bernaferrari.calculator.domain.math.Decimal
 import com.bernaferrari.calculator.domain.math.Expression
 import com.bernaferrari.calculator.domain.math.NumberFormatter
 import com.bernaferrari.calculator.domain.model.AUTO_DECIMALS
@@ -108,12 +107,6 @@ data class CalculatorUiState(
     val openParentheses: Int get() = ExpressionEditor.openParentheses(text).coerceAtLeast(0)
 }
 
-/** The calendar day in the person's own timezone, so usage counts flip at local midnight. */
-internal fun localEpochDay(
-    instant: kotlin.time.Instant,
-    timeZone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault(),
-): Long = instant.toLocalDateTime(timeZone).date.toEpochDays()
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalculatorViewModel(
     private val historyRepository: CalculatorRepository = AppGraph.history,
@@ -126,7 +119,10 @@ class CalculatorViewModel(
         CalcState(
             editor = Editor(savedState.get<String>(KEY_TEXT).orEmpty()).let {
                 it.copy(cursor = (savedState.get<Int>("cursor") ?: it.cursor).coerceIn(0, it.text.length))
-            }.restoreAnswer(savedState[KEY_ANSWER]).copy(savedExpression = savedState[KEY_REPLAY]),
+            }.restoreAnswer(savedState[KEY_ANSWER]).copy(
+                savedExpression = savedState[KEY_REPLAY],
+                historyAngle = AngleUnit.entries.firstOrNull { it.name == savedState.get<String>("history_angle") },
+            ),
             resultShown = savedState[KEY_RESULT] ?: false,
             repeatTail = savedState["repeat_tail"],
             inverse = savedState["inverse"] ?: false,
@@ -144,10 +140,7 @@ class CalculatorViewModel(
             lift = savedState["rpn_lift"] ?: true,
         ),
     )
-    // Every edit can be stepped back and forward: ⌫ flicks up to undo, down to redo.
-    private val undoStack = ArrayDeque<CalcState>()
-    private val redoStack = ArrayDeque<CalcState>()
-    private val steps = MutableStateFlow(0 to 0)
+    private val edits = EditHistory()
 
     private val _events = MutableSharedFlow<Outcome>(extraBufferCapacity = 8)
     val events: SharedFlow<Outcome> = _events
@@ -211,7 +204,9 @@ class CalculatorViewModel(
     private data class Quad(val calc: CalcState, val rpn: RpnState, val extended: ExtendedDisplay, val inert: Set<Key>)
 
     val state: StateFlow<CalculatorUiState> = combine(
-        combine(calc, rpn, steps, extended, inertBase) { a, b, _, digits, inert -> Quad(a, b, digits, inert) },
+        combine(calc, rpn, edits.disabledKeys, extended, inertBase) { a, b, disabled, digits, inert ->
+            Quad(a, b, digits, inert + disabled)
+        },
         preview, historyRepository.getAllHistory(), prefs, generation,
     ) { (calc, rpn, extended, inertBase), (previewInput, previewResult), history, prefs, generation ->
         val preview = previewResult.takeIf { !calc.resultShown && previewInput == calc.previewInput() }
@@ -228,7 +223,7 @@ class CalculatorViewModel(
             refiningDigits = extended.loading,
             error = calc.error,
             inverse = calc.inverse,
-            angleUnit = calc.angleUnit,
+            angleUnit = if (prefs.rpn) prefs.angleUnit else calc.angleUnit,
             history = history,
             haptics = prefs.hapticFeedback,
             sounds = prefs.soundEnabled,
@@ -240,8 +235,7 @@ class CalculatorViewModel(
             keypadScale = prefs.keypadScale,
             decimalSeparator = prefs.decimalSeparator,
             generation = generation,
-            inert = if (prefs.rpn) setOf(Key.UNDO, Key.REDO) else inertBase +
-                listOfNotNull(Key.UNDO.takeIf { undoStack.isEmpty() }, Key.REDO.takeIf { redoStack.isEmpty() }),
+            inert = if (prefs.rpn) setOf(Key.UNDO, Key.REDO) else inertBase,
             selection = calc.selection,
             fraction = calc.fraction,
             memoryKeys = prefs.memoryKeys,
@@ -258,7 +252,7 @@ class CalculatorViewModel(
 
     init {
         viewModelScope.launch {
-            prefs.map { it.angleUnit }.distinctUntilChanged().collect { unit -> calc.update { it.copy(angleUnit = unit) } }
+            prefs.map { it.angleUnit }.distinctUntilChanged().collect { unit -> calc.update { it.copy(angleUnit = it.editor.historyAngle ?: unit) } }
         }
         viewModelScope.launch {
             prefs.map { it.decimalPlaces }.distinctUntilChanged().collect { places -> calc.update { it.copy(decimalPlaces = places) } }
@@ -271,18 +265,6 @@ class CalculatorViewModel(
         }
     }
 
-
-    private fun undo() {
-        val previous = undoStack.removeLastOrNull() ?: return
-        redoStack.addLast(calc.value)
-        setState(previous, record = false)
-    }
-
-    private fun redo() {
-        val next = redoStack.removeLastOrNull() ?: return
-        undoStack.addLast(calc.value)
-        setState(next, record = false)
-    }
 
     // Usage is counted here and saved after each calculation (and when the screen goes), not on
     // every key press.
@@ -311,23 +293,20 @@ class CalculatorViewModel(
         super.onCleared()
     }
 
-    private var evaluation: Job? = null
-    private val queuedKeys = ArrayDeque<Key>()
+    private val evaluation = EvaluationQueue(viewModelScope, evaluationDispatcher, ::pressKey)
 
     fun onKey(key: Key) {
         count(key)
-        if (key == Key.CLEAR) cancelEvaluation()
-        if (evaluation != null) {
-            queuedKeys.addLast(key)
-            return
-        }
-        pressKey(key)
+        evaluation.submit(key)
     }
 
     private fun pressKey(key: Key) {
         if (settings.value.rpn) return onRpnKey(key)
-        if (key == Key.UNDO) return undo()
-        if (key == Key.REDO) return redo()
+        if (key == Key.UNDO || key == Key.REDO) {
+            val restored = if (key == Key.UNDO) edits.undo(calc.value) else edits.redo(calc.value)
+            if (restored != null) setState(restored, record = false)
+            return
+        }
         if (key == Key.CLEAR && calc.value.editor.isEmpty) return
         if (key == Key.EQUALS) {
             startEvaluation()
@@ -339,22 +318,11 @@ class CalculatorViewModel(
 
     private fun startEvaluation() {
         val snapshot = calc.value
-        startWork(compute = { CalculatorWork.equals(snapshot) }) { (next, outcome) ->
+        evaluation.start(compute = { CalculatorWork.equals(snapshot) }) { (next, outcome) ->
             if (calc.value.copy(selection = snapshot.selection) == snapshot && !settings.value.rpn) {
                 acceptKeyOutcome(next, outcome)
             }
         }
-    }
-
-    private fun <T> startWork(compute: suspend () -> T, apply: (T) -> Unit) {
-        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            val result = withContext(evaluationDispatcher) { compute() }
-            evaluation = null
-            apply(result)
-            while (evaluation == null && queuedKeys.isNotEmpty()) pressKey(queuedKeys.removeFirst())
-        }
-        evaluation = job
-        job.start()
     }
 
     private var detailJob: Job? = null
@@ -397,12 +365,6 @@ class CalculatorViewModel(
         }
     }
 
-    private fun cancelEvaluation() {
-        evaluation?.cancel()
-        evaluation = null
-        queuedKeys.clear()
-    }
-
     private fun acceptKeyOutcome(next: CalcState, outcome: Outcome) {
         setState(next)
         when (outcome) {
@@ -410,13 +372,11 @@ class CalculatorViewModel(
                 pendingCalculations++
                 saveUsage()
                 generation.update { it + 1 }
-                persistenceScope.launch {
-                    historyRepository.insertCalculation(
-                        CalculationHistory(expression = outcome.expression, result = outcome.result, answerOperand = outcome.answerOperand,
-                            approximate = outcome.approximate, resultOperand = next.editor.saveAnswer(),
-                            exactResult = Calculator.resultDisplay(next.editor)?.exactForm),
-                    )
-                }
+                history.record(
+                    CalculationHistory(expression = outcome.expression, result = outcome.result, angleUnit = next.angleUnit, answerOperand = outcome.answerOperand,
+                        approximate = outcome.approximate, resultOperand = next.editor.saveAnswer(),
+                        exactResult = Calculator.resultDisplay(next.editor)?.exactForm),
+                )
             }
             Outcome.Cleared -> generation.update { it + 1 }
             else -> Unit
@@ -435,14 +395,14 @@ class CalculatorViewModel(
     }
 
     private fun rpnSnapshot() = rpn.value.copy(
-        angleUnit = calc.value.angleUnit, decimalPlaces = calc.value.decimalPlaces, notation = calc.value.notation,
+        angleUnit = settings.value.angleUnit, decimalPlaces = calc.value.decimalPlaces, notation = calc.value.notation,
         functions = settings.value.functions,
     )
 
     private fun startRpnWork(operation: CalculatorWork.RpnOperation) {
-        if (evaluation != null) cancelEvaluation()
+        evaluation.cancel()
         val snapshot = rpnSnapshot()
-        startWork(compute = { CalculatorWork.rpn(snapshot, operation) }) { (next, outcome) ->
+        evaluation.start(compute = { CalculatorWork.rpn(snapshot, operation) }) { (next, outcome) ->
             if (settings.value.rpn && rpnSnapshot() == snapshot) onRpnOutcome(next, outcome)
         }
     }
@@ -453,10 +413,8 @@ class CalculatorViewModel(
             is RpnOutcome.Evaluated -> {
                 pendingCalculations++
                 saveUsage()
-                persistenceScope.launch {
-                    historyRepository.insertCalculation(CalculationHistory(expression = outcome.expression, result = outcome.result, approximate = outcome.approximate,
-                        answerOperand = outcome.answerOperand, resultOperand = next.stack.firstOrNull()?.let { Editor.result(outcome.result, it).saveAnswer() }))
-                }
+                history.record(CalculationHistory(expression = outcome.expression, result = outcome.result, angleUnit = next.angleUnit, approximate = outcome.approximate,
+                    answerOperand = outcome.answerOperand, resultOperand = next.stack.firstOrNull()?.let { Editor.result(outcome.result, it).saveAnswer() }))
             }
             is RpnOutcome.Failed -> _events.tryEmit(Outcome.Failed(outcome.error))
             RpnOutcome.Cleared -> _events.tryEmit(Outcome.Cleared)
@@ -478,16 +436,7 @@ class CalculatorViewModel(
                 val value = currentValue() ?: return@launch
                 persistenceScope.launch {
                     preferences.update { prefs ->
-                        val memory = prefs.memories.firstOrNull()
-                        val base = memory?.let {
-                            Editor(it.value).restoreAnswer(it.operand).answer?.value ?: parseValue(it.value)
-                                ?: CalcEngine.evaluateOrNull(it.value)?.let { decimal -> CalcEngine.Value(decimal) }
-                        }
-                            ?: CalcEngine.Value(Decimal.ZERO)
-                        val addend = if (op == MemoryOp.ADD) value else value.negate()
-                        val sum = if (base.exact && addend.exact) CalcEngine.Value(base.v.add(addend.v))
-                            else base.add(addend, CalcEngine.MC)
-                        prefs.copy(memories = listOf(memoryOf(sum, memory?.label)) + prefs.memories.drop(1))
+                        prefs.copy(memories = MemoryArithmetic.accumulate(prefs.memories, value, op == MemoryOp.SUBTRACT))
                     }
                 }
             }
@@ -507,7 +456,7 @@ class CalculatorViewModel(
     }
 
     internal suspend fun numberForConverter(): String? {
-        evaluation?.join()
+        evaluation.awaitIdle()
         if (settings.value.rpn) return Rpn.x(rpn.value)?.displayValue?.let(NumberFormatter::exact)
         val snapshot = calc.value
         directValue(snapshot)?.let { return NumberFormatter.exact(it.displayValue) }
@@ -520,18 +469,11 @@ class CalculatorViewModel(
         }?.unrounded
     }
 
-    private fun memoryOf(value: CalcEngine.Value, label: String? = null): Memory {
-        val shortExact = value.exact && value.v.stripTrailingZeros().precision() <= 24
-        val text = if (shortExact) NumberFormatter.exact(value.v) else NumberFormatter.format(value.displayValue)
-        val operand = if (shortExact) null else Editor.result(text, value).saveAnswer()
-        return Memory(text, label, operand)
-    }
-
     /** Keeps what's on screen as a memory of its own, at the end of the list. */
     fun onStoreMemory() {
         viewModelScope.launch {
             val value = currentValue() ?: return@launch
-            val memory = memoryOf(value)
+            val memory = MemoryArithmetic.memoryOf(value)
             persistenceScope.launch { preferences.update { it.copy(memories = it.memories + memory) } }
         }
     }
@@ -571,13 +513,13 @@ class CalculatorViewModel(
     }
 
     private suspend fun currentValue(): CalcEngine.Value? {
-        evaluation?.join()
+        evaluation.awaitIdle()
         if (settings.value.rpn) return Rpn.x(rpn.value)
         val current = calc.value
         directValue(current)?.let { return it }
         if (current.editor.isEmpty) return null
         onKey(Key.EQUALS)
-        evaluation?.join()
+        evaluation.awaitIdle()
         return directValue(calc.value).takeIf { calc.value.resultShown }
     }
 
@@ -634,14 +576,16 @@ class CalculatorViewModel(
     fun onEditExpression(entry: CalculationHistory) {
         if (settings.value.rpn) return
         val originalTree = Editor(entry.result).restoreAnswer(entry.resultOperand).answer?.value?.tree
-        val editor = Editor(entry.expression).restoreAnswer(entry.answerOperand).copy(savedExpression = originalTree?.let(Expression::save))
+        val originalAngle = originalTree?.trigAngle()
+        val editor = Editor(entry.expression).restoreAnswer(entry.answerOperand).copy(
+            savedExpression = originalTree?.let(Expression::save),
+            historyAngle = if (originalAngle != null || usesAngleUnit(entry.expression)) entry.angleUnit ?: originalAngle else null,
+        )
         setState(calc.value.copy(editor = editor, selection = null, resultShown = false, error = null))
     }
 
-    private val _removed = MutableSharedFlow<List<CalculationHistory>>(extraBufferCapacity = 4)
-
-    /** Entries just removed from the tape, so the screen can offer to undo. */
-    val removed: SharedFlow<List<CalculationHistory>> = _removed
+    private val history = HistoryActions(historyRepository, persistenceScope)
+    val removed = history.removed
 
     fun onSwipeHintSeen() { persistenceScope.launch { preferences.markSwipeHintSeen() } }
 
@@ -649,35 +593,22 @@ class CalculatorViewModel(
         persistenceScope.launch { preferences.updateKeypadScale(scale) }
     }
 
-    fun onNote(entry: CalculationHistory, note: String) {
-        persistenceScope.launch { historyRepository.insertCalculation(entry.copy(note = note.trim().ifEmpty { null })) }
-    }
-
-    fun onDeleteEntry(entry: CalculationHistory) {
-        persistenceScope.launch {
-            historyRepository.deleteCalculation(entry)
-            _removed.tryEmit(listOf(entry))
-        }
-    }
-
+    fun onNote(entry: CalculationHistory, note: String) = history.note(entry, note)
+    fun onDeleteEntry(entry: CalculationHistory) = history.delete(entry)
     suspend fun historyForExport(): List<CalculationHistory> = historyRepository.getAllHistory().first()
-
-    fun onClearHistory() {
-        persistenceScope.launch {
-            val everything = historyRepository.getAllHistory().first()
-            if (everything.isEmpty()) return@launch
-            historyRepository.clearAllHistory()
-            _removed.tryEmit(everything)
-        }
-    }
-
-    fun onRestore(entries: List<CalculationHistory>) {
-        persistenceScope.launch { entries.forEach { historyRepository.insertCalculation(it) } }
-    }
+    fun onClearHistory() = history.clear()
+    fun onRestore(entries: List<CalculationHistory>) = history.restore(entries)
 
     fun onToggleAngleUnit() {
-        val next = if (calc.value.angleUnit == AngleUnit.DEGREES) AngleUnit.RADIANS else AngleUnit.DEGREES
-        calc.update { it.copy(angleUnit = next) }
+        val current = if (settings.value.rpn) settings.value.angleUnit else calc.value.angleUnit
+        val next = if (current == AngleUnit.DEGREES) AngleUnit.RADIANS else AngleUnit.DEGREES
+        if (!settings.value.rpn && calc.value.editor.historyAngle != null) {
+            // A saved tree already contains its angles. Reparse when the user changes the mode.
+            val editor = calc.value.editor.copy(savedExpression = null, historyAngle = next)
+            setState(calc.value.copy(editor = editor, angleUnit = next, error = null), record = false)
+            return
+        }
+        calc.update { it.copy(angleUnit = it.editor.historyAngle ?: next) }
         persistenceScope.launch { preferences.updateAngleUnit(next) }
     }
 
@@ -696,29 +627,22 @@ class CalculatorViewModel(
     }
 
     private fun setState(next: CalcState, record: Boolean = true) {
-        if (evaluation != null) cancelEvaluation()
+        evaluation.cancel()
         val current = calc.value
         if (current.editor != next.editor || current.resultShown != next.resultShown) {
             detailJob?.cancel()
             extended.value = ExtendedDisplay()
         }
-        // Cursor movement alone isn't an undo step.
-        if (record && (next.editor.text != current.editor.text || next.resultShown != current.resultShown ||
-                next.editor.answer != current.editor.answer)
-        ) {
-            undoStack.addLast(current)
-            if (undoStack.size > 100) undoStack.removeFirst()
-            redoStack.clear()
-        }
-        steps.value = undoStack.size to redoStack.size
+        if (record) edits.record(current, next)
         // Undo restores editing state, not old global settings.
-        calc.value = next.copy(angleUnit = settings.value.angleUnit, decimalPlaces = settings.value.decimalPlaces, notation = settings.value.notation, functions = settings.value.functions)
+        calc.value = next.copy(angleUnit = next.editor.historyAngle ?: settings.value.angleUnit, decimalPlaces = settings.value.decimalPlaces, notation = settings.value.notation, functions = settings.value.functions)
         savedState["cursor"] = next.editor.cursor
         savedState["repeat_tail"] = next.repeatTail
         savedState["inverse"] = next.inverse
         savedState["fraction"] = next.fraction
         savedState[KEY_ANSWER] = next.editor.saveAnswer()
         savedState[KEY_REPLAY] = next.editor.savedExpression
+        savedState["history_angle"] = next.editor.historyAngle?.name
         savedState[KEY_TEXT] = next.editor.text
         savedState[KEY_RESULT] = next.resultShown
     }

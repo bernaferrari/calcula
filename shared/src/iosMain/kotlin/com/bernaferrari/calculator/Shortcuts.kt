@@ -36,7 +36,7 @@ fun calculateForShortcut(input: String): ShortcutAnswer? = runBlocking {
     val display = Calculator.resultDisplay(editor)
     val approximate = display?.decimal?.approximate == true
     AppGraph.history.insertCalculation(
-        CalculationHistory(expression = closed, result = result, approximate = approximate,
+        CalculationHistory(angleUnit = prefs.angleUnit, expression = closed, result = result, approximate = approximate,
             resultOperand = editor.saveAnswer(), exactResult = display?.exactForm),
     )
     val formatter = DisplayFormatter(prefs.decimalSeparator.separators())

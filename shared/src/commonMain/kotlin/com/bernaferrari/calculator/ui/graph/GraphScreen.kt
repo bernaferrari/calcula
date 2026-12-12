@@ -1,4 +1,5 @@
 package com.bernaferrari.calculator.ui.graph
+import com.bernaferrari.calculator.ui.ToolBackHandler
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.outlined.Tune
@@ -81,8 +82,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -115,7 +114,6 @@ import com.bernaferrari.calculator.ui.library.LibraryTab
  * functions in the middle (tap one to edit it), and the calculator's own keys below, flicks
  * included, with `x` where `%` usually sits (flick it up for `y`) and `=` typing equations.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GraphScreen(
     onNavigateBack: () -> Unit,
@@ -166,7 +164,7 @@ fun GraphScreen(
             val onShowParameters: (() -> Unit)? = if (editing && compact && state.used.isNotEmpty()) {
                 { editing = false; showParameterControl = true }
             } else null
-            BackHandler(enabled = editing && !moreOpen && !libraryOpen) { editing = false }
+            ToolBackHandler(enabled = editing && !moreOpen && !libraryOpen) { editing = false }
             if (landscape) {
                 val controlsMaxHeight = (maxHeight * 0.18f).coerceAtLeast(60.dp)
                 val toolbar: @Composable () -> Unit = {

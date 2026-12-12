@@ -1,5 +1,6 @@
 package com.bernaferrari.calculator.ui.calculator
 
+import com.bernaferrari.calculator.ui.ToolBackHandler
 import org.jetbrains.compose.resources.getString
 import androidx.compose.foundation.layout.statusBars
 import com.bernaferrari.calculator.platform.rememberTextSharer
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import com.bernaferrari.calculator.domain.model.FlickHints
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -106,7 +106,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.createSavedStateHandle
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -169,8 +168,7 @@ fun CalculatorScreen(
     var historyOpen by rememberSaveable { mutableStateOf(false) }
     var library by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
     // Back closes history mode before leaving the app.
-    @OptIn(ExperimentalComposeUiApi::class)
-    BackHandler(enabled = historyOpen) { historyOpen = false }
+    ToolBackHandler(enabled = historyOpen) { historyOpen = false }
 
     val snackbar = remember { SnackbarHostState() }
     val copy: (String) -> Unit = { raw ->
@@ -183,7 +181,7 @@ fun CalculatorScreen(
 
     val keyFocus = remember { FocusRequester() }
     LaunchedEffect(library) {
-        if (library == null) runCatching { keyFocus.requestFocus() }
+        if (library == null) keyFocus.requestFocus()
     }
     val keyboard = Modifier.focusRequester(keyFocus).onKeyEvent { event ->
         if (library != null || event.type != KeyEventType.KeyDown) return@onKeyEvent false

@@ -235,6 +235,7 @@
     <string name="tape_note_add">Adicionar nota</string>
     <string name="tape_note_edit">Editar nota</string>
     <string name="tape_note_hint">Aluguel dividido, mercado…</string>
+    <string name="share_failed">Não foi possível compartilhar. Tente novamente.</string>
     <string name="history_share">Compartilhar</string>
     <string name="menu_statistics">Estatística</string>
     <string name="stats_count">Quantidade</string>
@@ -285,4 +286,5 @@
     <string name="settings_default_tools">Ferramentas padrão</string>
     <string name="graph_adjust_parameters">Ajustar parâmetros</string>
     <string name="gesture_keyboard_shortcuts">Com um teclado físico, foque uma tecla e pressione Shift + ↑ ou Shift + ↓ para usar a função alternativa.</string>
+    <string name="storage_warning">Armazenamento indisponível. As alterações podem ser perdidas ao fechar o Calcula.</string>
 </resources>

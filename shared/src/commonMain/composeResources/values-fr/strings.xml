@@ -235,6 +235,7 @@
     <string name="tape_note_add">Ajouter une note</string>
     <string name="tape_note_edit">Modifier la note</string>
     <string name="tape_note_hint">Loyer partagé, courses…</string>
+    <string name="share_failed">Échec du partage. Réessayez.</string>
     <string name="history_share">Partager</string>
     <string name="menu_statistics">Statistiques</string>
     <string name="stats_count">Nombre</string>
@@ -285,4 +286,5 @@
     <string name="settings_default_tools">Outils par défaut</string>
     <string name="graph_adjust_parameters">Ajuster les paramètres</string>
     <string name="gesture_keyboard_shortcuts">Avec un clavier physique, sélectionnez une touche et appuyez sur Maj + ↑ ou Maj + ↓ pour sa fonction secondaire.</string>
+    <string name="storage_warning">Stockage indisponible. Vos modifications risquent de disparaître à la fermeture de Calcula.</string>
 </resources>

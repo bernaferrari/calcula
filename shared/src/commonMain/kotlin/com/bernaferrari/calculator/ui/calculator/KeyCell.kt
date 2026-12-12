@@ -351,7 +351,7 @@ fun KeyCell(
                         hint.label,
                         style = small,
                         maxLines = 1,
-                        color = content.copy(alpha = if (!hint.enabled) 0.45f else if (selection == Swipe.Up) 1f else 0.92f),
+                        color = if (hint.enabled) content else content.copy(alpha = 0.55f),
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = (-5).dp),
                     )
                 }
@@ -360,7 +360,7 @@ fun KeyCell(
                         hint.label,
                         style = small,
                         maxLines = 1,
-                        color = content.copy(alpha = if (!hint.enabled) 0.45f else if (selection == Swipe.Down) 1f else 0.92f),
+                        color = if (hint.enabled) content else content.copy(alpha = 0.55f),
                         modifier = Modifier.align(Alignment.BottomCenter).offset(y = 5.dp),
                     )
                 }
@@ -475,7 +475,7 @@ private fun OptionPill(label: String, selected: Boolean, enabled: Boolean, modif
 
 /** A hint that the key hides a function in that direction; it swells when that function is picked. */
 @Composable
-private fun FlickDot(selected: Boolean, enabled: Boolean, color: Color, modifier: Modifier, restAlpha: Float = 0.35f, disabledAlpha: Float = 0.1f) {
+private fun FlickDot(selected: Boolean, enabled: Boolean, color: Color, modifier: Modifier, restAlpha: Float = 0.55f, disabledAlpha: Float = 0.2f) {
     val size by animateFloatAsState(
         if (selected) 7f else 3.5f,
         if (LocalReduceMotion.current) snap() else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),

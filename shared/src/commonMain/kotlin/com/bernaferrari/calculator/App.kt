@@ -1,6 +1,17 @@
 package com.bernaferrari.calculator
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import com.bernaferrari.calculator.resources.Res
+import com.bernaferrari.calculator.resources.storage_warning
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +38,18 @@ fun App() {
         ) {
             // Every screen lays itself out for the window it gets: phone, phone on its side, tablet,
             // unfolded foldable or desktop browser.
-            AppNavigation(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                AppNavigation(Modifier.fillMaxSize())
+                val failed by AppGraph.storageWarning.collectAsStateWithLifecycle()
+                if (failed) {
+                    val host = remember { SnackbarHostState() }
+                    val message = stringResource(Res.string.storage_warning)
+                    LaunchedEffect(message) {
+                        host.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Indefinite)
+                    }
+                    SnackbarHost(host, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
+                }
+            }
         }
     }
 }

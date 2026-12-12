@@ -8,6 +8,9 @@ import com.bernaferrari.calculator.ui.calculator.Separators
 /** The decimal and grouping marks of the person's locale. */
 expect fun systemSeparators(): Separators
 
+/** Calendar day used for both history groups and local usage counters. */
+internal expect fun localEpochDay(instant: kotlin.time.Instant, zoneId: String? = null): Long
+
 /** A day in the locale's medium date style, e.g. "Oct 14, 2026" or "14 de out. de 2026". */
 expect fun formatDate(epochMillis: Long): String
 

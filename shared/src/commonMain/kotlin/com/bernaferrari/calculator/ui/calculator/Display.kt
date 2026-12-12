@@ -528,17 +528,11 @@ private fun LiveEntry(
 // hyperbolic sinh/cosh/tanh, which work in plain numbers. Pure Kotlin, no regex lookahead,
 // so it behaves the same on every platform.
 internal fun usesAngleUnit(text: String): Boolean {
-    var i = 0
-    while (i < text.length) {
-        val rest = text.substring(i)
-        for (fn in listOf("sin", "cos", "tan")) {
-            if (rest.startsWith(fn)) {
-                val after = i + fn.length
-                if (text.getOrNull(after) != 'h') return true
-            }
+    for (i in text.indices) {
+        if (text.startsWith("sin", i) || text.startsWith("cos", i) || text.startsWith("tan", i)) {
+            if (text.getOrNull(i + 3) != 'h') return true
         }
-        if (rest.startsWith("sec") || rest.startsWith("csc") || rest.startsWith("cot")) return true
-        i++
+        if (text.startsWith("sec", i) || text.startsWith("csc", i) || text.startsWith("cot", i)) return true
     }
     return false
 }

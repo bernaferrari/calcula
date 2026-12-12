@@ -17,10 +17,11 @@ cd calcula
 | Tool | Version | Notes |
 | --- | --- | --- |
 | JDK | 21 (JetBrains) | Gradle daemon toolchain in `gradle/gradle-daemon-jvm.properties`, downloaded automatically. Android code targets Java 17. |
-| Gradle | 9.8.1 | Use `./gradlew`; the wrapper pins it. |
+| Gradle | 9.9.4 | Use `./gradlew`; the wrapper pins it. |
 | Android SDK | API 37, minor 2 | `compileSdk` in `androidApp/build.gradle.kts`. Set `sdk.dir` in `local.properties` or `ANDROID_HOME`. |
-| Xcode | current | iOS only, on macOS, with an iOS simulator runtime. |
-| Node.js | any LTS | Only for `store-listing/` and `web/`. Gradle provisions its own Node for the Wasm build. |
+| Xcode | current | iOS only, on macOS, with an iOS 18.5 or newer simulator runtime. Skiko’s simulator ICU library requires 18.5. Device builds still target iOS 18.2. |
+| Node.js | 26 and pnpm 12.29.0 | For `web/`. Gradle provisions its own Node for Wasm. |
+| Chrome | Headless | Runs the shared Wasm test suite. |
 
 ## Run it
 
@@ -63,10 +64,13 @@ The engine is in `shared/src/commonMain/.../domain/math/`; `CalcEngine` is the e
 ./gradlew :shared:testAndroidHostTest :androidApp:assembleDebug :webApp:compileKotlinWasmJs
 ./gradlew :shared:compileKotlinIosSimulatorArm64
 python3 scripts/check-localization.py
-cd web && node --test lib/*.test.mjs
+./gradlew :androidApp:lintDebug :shared:wasmJsBrowserTest
+./gradlew :shared:iosSimulatorArm64Test
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+(cd web && pnpm install --frozen-lockfile && pnpm test && pnpm exec tsc --noEmit && pnpm lint)
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to `main` and every pull request: localization and the web tests on Ubuntu, the shared tests plus the Android debug assemble and the WasmJS compile on Ubuntu, and the iOS simulator compile on macOS. The shared expression contract (`shared/src/androidHostTest/resources/expression-contract.tsv`) is run against all three evaluators — the exact engine and the plot compiler in `ExpressionContractTest`, and the web demo's evaluator in `web/lib/calc.test.mjs`.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to `main` and every pull request: localization and the web tests on Ubuntu, Android host tests, debug assembly, lint and Wasm browser tests on Ubuntu, and shared simulator tests plus an unsigned iOS app and widget build on macOS. The shared expression contract (`shared/src/androidHostTest/resources/expression-contract.tsv`) is run against all three evaluators — the exact engine and the plot compiler in `ExpressionContractTest`, and the web demo's evaluator in `web/lib/calc.test.mjs`.
 
 The tests cover evaluation, history delete and undo, preferences, state restore, decimal arithmetic and the error bounds of the series; the differential tests use a fixed seed, so failures reproduce. `ComposeSmokeTest` runs real Compose UI on the JVM through Robolectric as part of `:shared:testAndroidHostTest` — key flick gestures, history deletion with its undo snackbar, and graph rows with parameter sliders. The report is at `shared/build/reports/tests/testAndroidHostTest/index.html`.
 

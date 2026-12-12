@@ -235,6 +235,7 @@
     <string name="tape_note_add">メモを追加</string>
     <string name="tape_note_edit">メモを編集</string>
     <string name="tape_note_hint">家賃の割り勘、買い物…</string>
+    <string name="share_failed">共有できませんでした。もう一度お試しください。</string>
     <string name="history_share">共有</string>
     <string name="menu_statistics">統計</string>
     <string name="stats_count">個数</string>
@@ -282,4 +283,5 @@
     <string name="settings_default_tools">既定のツール</string>
     <string name="graph_adjust_parameters">パラメータを調整</string>
     <string name="gesture_keyboard_shortcuts">ハードウェアキーボードでは、キーにフォーカスして Shift + ↑ または Shift + ↓ で別の機能を使えます。</string>
+    <string name="storage_warning">ストレージを利用できません。Calcula を閉じると変更が失われる可能性があります。</string>
 </resources>

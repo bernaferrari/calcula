@@ -1,5 +1,7 @@
 package com.bernaferrari.calculator.platform
 
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import kotlinx.cinterop.BetaInteropApi
@@ -40,6 +42,9 @@ actual fun systemSeparators(): Separators {
         grouping = formatter.groupingSeparator.firstOrNull() ?: ',',
     )
 }
+
+internal actual fun localEpochDay(instant: kotlin.time.Instant, zoneId: String?): Long =
+    instant.toLocalDateTime(zoneId?.let { TimeZone.of(it) } ?: TimeZone.currentSystemDefault()).date.toEpochDays()
 
 actual fun formatDate(epochMillis: Long): String = NSDateFormatter().apply {
     dateStyle = NSDateFormatterMediumStyle

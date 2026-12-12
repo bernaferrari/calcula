@@ -130,6 +130,9 @@ internal class DecimalTrig(private val context: MathContext, private val checkpo
     private data class Reduction(val quarter: Int, val angle: Value)
 
     private fun reduce(input: Value, angle: AngleUnit): Reduction {
+        // Already within the series interval. In particular, refining cos(tiny) − 1
+        // needs hundreds of digits but no multiple of π to subtract.
+        if (angle == AngleUnit.RADIANS && input.v.abs() <= Decimal("0.5")) return Reduction(0, input)
         val symbolicRemainder = input.symbolic?.periodicCoefficient(angle)?.let {
             number(Decimal(it.numerator)).divide(number(Decimal(it.denominator)), work)
         }

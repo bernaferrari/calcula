@@ -235,6 +235,7 @@
     <string name="tape_note_add">Tambah catatan</string>
     <string name="tape_note_edit">Edit catatan</string>
     <string name="tape_note_hint">Patungan sewa, belanja…</string>
+    <string name="share_failed">Gagal membagikan. Coba lagi.</string>
     <string name="history_share">Bagikan</string>
     <string name="menu_statistics">Statistik</string>
     <string name="stats_count">Jumlah data</string>
@@ -282,4 +283,5 @@
     <string name="settings_default_tools">Alat bawaan</string>
     <string name="graph_adjust_parameters">Sesuaikan parameter</string>
     <string name="gesture_keyboard_shortcuts">Dengan keyboard fisik, fokuskan tombol lalu tekan Shift + ↑ atau Shift + ↓ untuk fungsi alternatifnya.</string>
+    <string name="storage_warning">Penyimpanan tidak tersedia. Perubahan mungkin hilang saat Calcula ditutup.</string>
 </resources>

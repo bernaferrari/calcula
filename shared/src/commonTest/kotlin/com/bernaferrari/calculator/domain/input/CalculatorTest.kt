@@ -30,6 +30,21 @@ class CalculatorTest {
         assertTrue(Key.SQUARE !in Calculator.inertKeys(type(Key.D5, Key.EQUALS)))
     }
 
+    @Test fun wrappingPreservesWholeOperandsButEditingDigitsRemovesThem() {
+        val third = type(Key.D1, Key.DIVIDE, Key.D3, Key.EQUALS, from = CalcState(decimalPlaces = 2))
+        val selected = third.copy(selection = Span(0, third.editor.text.length))
+        for (key in listOf(Key.PARENS, Key.ABS)) {
+            assertEquals("3", type(key, Key.RECIPROCAL, Key.EQUALS, from = selected).editor.text)
+        }
+        assertEquals("3", type(Key.RECIPROCAL, Key.EQUALS, from = selected).editor.text)
+        assertNotNull(Calculator.insertText(selected, "custom(").editor.answer)
+        val pair = Calculator.insertNumber(type(Key.PLUS, from = third), third.editor.text, third.editor.saveAnswer())
+        val both = pair.copy(selection = Span(0, pair.editor.text.length))
+        assertEquals("2", type(Key.PARENS, Key.TIMES, Key.D3, Key.EQUALS, from = both).editor.text)
+        assertNull(type(Key.PARENS, from = third.copy(selection = Span(1, 3))).editor.answer)
+        assertNull(type(Key.D5, from = selected).editor.answer)
+    }
+
     @Test fun keysActOnTheSelection() {
         fun on(text: String, start: Int, end: Int, key: Key) =
             Calculator.press(CalcState(editor = Editor(text), selection = Span(start, end)), key).first
@@ -256,6 +271,15 @@ class CalculatorTest {
         assertEquals(5, left.cursor)
         assertEquals(1, ExpressionEditor.nudge(left, -1).cursor)
         assertEquals(5, ExpressionEditor.nudge(Editor("2sin(30)", 1), 1).cursor)
+    }
+
+    @Test fun repeatingEqualsNeverReplaysAnExponentSign() {
+        for (literal in listOf("1E−4", "√1E−4", "1E+4")) {
+            val first = type(Key.EQUALS, from = CalcState(editor = Editor(literal)))
+            assertEquals(null, first.error, literal)
+            assertEquals(null, first.repeatTail, literal)
+            assertEquals(first.editor.text, type(Key.EQUALS, from = first).editor.text, literal)
+        }
     }
 
     @Test fun repeatedEqualsRepeatsLastOperation() {

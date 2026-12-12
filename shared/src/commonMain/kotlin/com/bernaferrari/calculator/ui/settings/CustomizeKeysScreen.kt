@@ -288,11 +288,10 @@ private fun KeyActionsDialog(original: Spec, current: Spec, onPick: (Slot) -> Un
                         Slot.Down -> current.down?.label
                     }
                     ListItem(
-                        headlineContent = { Text(stringResource(slot.title, original.label)) },
                         supportingContent = { Text(action ?: none) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(role = Role.Button) { onPick(slot) },
-                    )
+                        onClick = { onPick(slot) },
+                    ) { Text(stringResource(slot.title, original.label)) }
                 }
             }
         },

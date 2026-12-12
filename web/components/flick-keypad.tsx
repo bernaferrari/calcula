@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { evaluateWithFeedback, format } from "@/lib/calc";
+import { calculate, format, repeatOperation, type Answer } from "@/lib/calc";
 import { applyKey } from "@/lib/keypad";
 
 type Alt = { label: string; insert: string };
@@ -52,33 +52,55 @@ export function FlickKeypad() {
   const [shown, setShown] = useState<string | null>(null);
   const [hint, setHint] = useState(true);
   const [submitted, setSubmitted] = useState(false);
-  const { value, error } = evaluateWithFeedback(text);
+  const [answer, setAnswer] = useState<Answer>();
+  const expression = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = expression.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [text]);
+  const { value, error } = calculate(text, answer);
   const message = submitted ? error : null;
 
   const press = (insert: string) => {
     setHint(false);
     if (insert === "=") {
-      // No repeat-tail in this demo: pressing equals on a shown result changes nothing.
-      if (shown !== null) return;
-      if (value != null) {
-        setShown(text);
-        setText(format(value));
+      const result = shown !== null && answer ? repeatOperation(shown, answer) : { text, value };
+      if (!result) return;
+      if (result.value != null) {
+        setShown(result.text);
+        const label = format(result.value);
+        setText(label);
+        setAnswer({ label, value: result.value });
         setSubmitted(false);
       } else {
-        setSubmitted(text !== "");
+        if (shown !== null && answer) {
+          setShown(null);
+          setText(result.text);
+          if (answer.label.startsWith("−")) setAnswer({ ...answer, label: `(${answer.label})` });
+        }
+        setSubmitted(result.text !== "");
       }
       return;
     }
     setSubmitted(false);
     setShown(null);
-    setText((t) => applyKey(t, insert, shown !== null));
+    const next = applyKey(text, insert, shown !== null);
+    if (answer) {
+      if (shown !== null && next.startsWith(`(${answer.label})`)) {
+        setAnswer({ ...answer, label: `(${answer.label})` });
+      } else if (!next.startsWith(answer.label) || (shown !== null && next === insert) ||
+                 /[0-9.E]/.test(next[answer.label.length] ?? "")) {
+        setAnswer(undefined);
+      }
+    }
+    setText(next);
   };
 
   return (
     <div className="w-full max-w-[380px] select-none rounded-[36px] bg-surface p-3 shadow-[0_1px_0_var(--outline),0_30px_80px_-30px_color-mix(in_srgb,var(--primary)_45%,transparent)]">
       <div className="flex h-36 flex-col items-end justify-end gap-1 overflow-hidden px-4 pb-3" aria-live="polite">
-        <div className="h-6 truncate text-lg text-muted">{shown ? `${shown} =` : ""}</div>
-        <div className="max-w-full truncate text-5xl tracking-tight">
+        <div className="h-6 max-w-full truncate text-lg text-muted">{shown ? `${shown} =` : ""}</div>
+        <div ref={expression} className="max-w-full overflow-x-auto whitespace-nowrap text-5xl tracking-tight">
           {text || <span className="text-muted/50">0</span>}
         </div>
         <div className={`h-7 text-muted ${message ? "text-base leading-7" : "text-2xl"}`}>{message ?? (!shown && value != null && text && format(value) !== text ? `= ${format(value)}` : "")}</div>
@@ -96,7 +118,11 @@ export function FlickKeypad() {
 }
 
 function Key({ spec, onPress, isInert }: { spec: Spec; onPress: (insert: string) => void; isInert: (insert: string) => boolean }) {
-  const start = useRef<number | null>(null);
+  const start = useRef<{ id: number; y: number } | null>(null);
+  const direction = (y: number) => {
+    const dy = y - (start.current?.y ?? y);
+    return dy < -14 && spec.up ? "up" : dy > 14 && spec.down ? "down" : null;
+  };
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pick, setPick] = useState<"up" | "down" | null>(null);
   const [open, setOpen] = useState(false);
@@ -128,30 +154,33 @@ function Key({ spec, onPress, isInert }: { spec: Spec; onPress: (insert: string)
       type="button"
       aria-label={spec.label + (spec.up ? `, flick up for ${spec.up.label}` : "") + (spec.down ? `, flick down for ${spec.down.label}` : "")}
       className={`relative w-full h-[62px] touch-none rounded-[22px] text-[26px] outline-none transition-[transform,border-radius] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none motion-reduce:scale-100 focus-visible:ring-2 focus-visible:ring-primary ${tone} ${pressed ? "scale-[0.96] rounded-[31px]" : ""}`}
-      onClick={() => {
-        if (!suppressClick.current) onPress(spec.insert);
+      onClick={(e) => {
+        if (e.detail === 0 || !suppressClick.current) onPress(spec.insert);
         suppressClick.current = false;
       }}
       onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0 || start.current) return;
         suppressClick.current = false;
         e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = e.clientY;
+        start.current = { id: e.pointerId, y: e.clientY };
         setPressed(true);
         if (flicks) hold.current = setTimeout(() => setOpen(true), 380);
       }}
       onPointerMove={(e) => {
-        if (start.current == null || !flicks) return;
-        const dy = e.clientY - start.current;
-        const next = dy < -14 && spec.up ? "up" : dy > 14 && spec.down ? "down" : null;
+        if (start.current?.id !== e.pointerId || !flicks) return;
+        const next = direction(e.clientY);
         if (next !== pick) setPick(next);
       }}
-      onPointerUp={() => {
-        if (pick === "up" && spec.up && !isInert(spec.up.insert)) onPress(spec.up.insert);
-        else if (pick === "down" && spec.down && !isInert(spec.down.insert)) onPress(spec.down.insert);
-        suppressClick.current = pick != null || open;
+      onPointerUp={(e) => {
+        if (start.current?.id !== e.pointerId) return;
+        const side = direction(e.clientY);
+        const alt = side && spec[side];
+        if (alt && !isInert(alt.insert)) onPress(alt.insert);
+        suppressClick.current = side !== null || open;
         reset();
       }}
-      onPointerCancel={reset}
+      onPointerCancel={(e) => { if (start.current?.id === e.pointerId) reset(); }}
+      onLostPointerCapture={(e) => { if (start.current?.id === e.pointerId) reset(); }}
       onKeyDown={(e) => {
         const alt = e.key === "ArrowUp" ? spec.up : e.key === "ArrowDown" ? spec.down : undefined;
         if (alt) {

@@ -18,8 +18,8 @@ kotlin {
     android {
         namespace = "com.bernaferrari.calculator.shared"
         compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+            version = release(37) { minorApiLevel = 2 }
+        }
         minSdk = 26
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
         androidResources { enable = true }
@@ -32,11 +32,20 @@ kotlin {
         target.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            val entryPoints = project.layout.projectDirectory.file("ios-entry-points.txt")
+            binaryOption("objcExportEntryPointsPath", entryPoints.asFile.absolutePath)
+            linkTaskProvider.configure { inputs.file(entryPoints) }
         }
     }
 
     wasmJs {
-        browser()
+        browser {
+            testTask {
+                useKarma { useChromeHeadless() }
+            }
+        }
+        // Compose browser tests need webpack to load the Skiko runtime.
+        binaries.executable()
     }
 
     sourceSets {
@@ -45,7 +54,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            implementation(libs.compose.ui.backhandler)
+            implementation(libs.navigation.event.compose)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.material.icons.extended)
             implementation(libs.lifecycle.viewmodel)
@@ -89,7 +98,7 @@ compose.resources {
 
 // Robolectric otherwise downloads its android-all jar over a raw HttpURLConnection at test
 // runtime, which fails on CI. Resolve it through Gradle once, hand tests a local directory.
-val robolectricSdk by configurations.creating {
+val robolectricSdk = configurations.create("robolectricSdk") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false

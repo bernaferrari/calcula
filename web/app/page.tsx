@@ -139,7 +139,7 @@ export default function Home() {
               Calcula grows out of Calculator++, the swipe-key calculator Sergey Solovyev started in 2011. Its best idea, that a key can hold more than one thing, is still the heart of it.
             </p>
             <p>
-              Everything else is rebuilt from scratch with Compose Multiplatform, so the same calculator runs on Android, iOS and the web, and it stays open source.
+              Calcula is available under the <a className="underline" href={`${REPO}/blob/HEAD/LICENSE`}>MIT License</a>. It uses Compose Multiplatform to share its calculator engine and interface across Android, iOS and the web.
             </p>
           </div>
           <a href={REPO} className="mt-8 inline-flex items-center gap-1.5 text-lg font-medium text-primary hover:underline">

@@ -1,6 +1,6 @@
 package com.bernaferrari.calculator.ui.converter
 
-import androidx.compose.ui.backhandler.BackHandler
+import com.bernaferrari.calculator.ui.ToolBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -96,7 +96,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.createSavedStateHandle
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bernaferrari.calculator.resources.*
@@ -143,8 +142,7 @@ fun ConverterScreen(
         val landscape = maxWidth > maxHeight && (maxHeight < 600.dp || maxWidth >= 840.dp)
 
         // Choosing a unit morphs the keypad into the unit tiles, in place: no sheet over the numbers.
-        @OptIn(ExperimentalComposeUiApi::class)
-        BackHandler(enabled = picking != null) { picking = null }
+        ToolBackHandler(enabled = picking != null) { picking = null }
         if (landscape) {
             // Side by side: values on the left, keys on the right, both at full height.
             Row(Modifier.fillMaxSize()) {

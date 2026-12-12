@@ -70,3 +70,7 @@ Calcula grows out of [Calculator++](https://github.com/serso/android-calculatorp
 No ads, accounts, or tracking. Calculations run on your device. Read the [Privacy Policy](PRIVACY.md) for local storage, optional sharing, backups, and deletion controls.
 
 <sub>Building from source or contributing? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).</sub>
+
+## License
+
+Calcula is available under the [MIT License](LICENSE). Third-party assets retain their own licenses, including [Google Sans Flex](shared/src/commonMain/composeResources/files/GoogleSansFlex-OFL.txt), [Inter](shared/src/commonMain/composeResources/files/Inter-OFL.txt), and [STIX](shared/src/commonMain/composeResources/files/STIX-OFL.txt).

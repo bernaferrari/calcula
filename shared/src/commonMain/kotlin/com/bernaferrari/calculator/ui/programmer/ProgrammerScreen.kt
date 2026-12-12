@@ -1,5 +1,6 @@
 package com.bernaferrari.calculator.ui.programmer
 
+import com.bernaferrari.calculator.ui.ToolBackHandler
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.isShiftPressed
@@ -177,8 +178,7 @@ fun ProgrammerScreen(
 
     var editingBits by rememberSaveable { mutableStateOf(false) }
     if (editingBits) {
-        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-        androidx.compose.ui.backhandler.BackHandler { editingBits = false }
+        ToolBackHandler { editingBits = false }
         val readout = Programmer.group(Programmer.format(value ?: 0L, state.base, state.word, state.signed), state.base)
         Surface(color = MaterialTheme.colorScheme.surface) {
             BitEditor(value ?: 0L, state.word, "${state.base.name}  $readout", onBack = { editingBits = false }) {
@@ -191,7 +191,7 @@ fun ProgrammerScreen(
 
     // A hardware keyboard types too (tablets, the web): digits, a–f, operators, Enter, Backspace, Esc.
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    LaunchedEffect(Unit) { keyFocus.requestFocus() }
     val keyboard = Modifier
         .focusRequester(keyFocus)
         .focusable()

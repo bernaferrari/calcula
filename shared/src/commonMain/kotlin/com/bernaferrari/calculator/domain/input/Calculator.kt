@@ -122,18 +122,19 @@ object Calculator {
         val end = selection.end.coerceIn(start, text.length)
         val inner = text.substring(start, end)
         if (inner.isEmpty() || key in SELECTION_IGNORED) return press(state, key, checkCancelled)
-        fun put(replacement: String) =
-            state.copy(editor = ExpressionEditor.replaceRange(state.editor, start, end, replacement), resultShown = false, error = null) to Outcome.None
+        fun edited(editor: Editor) = state.copy(editor = editor, resultShown = false, error = null) to Outcome.None
+        fun wrap(prefix: String, suffix: String) = edited(ExpressionEditor.wrap(state.editor, start, end, prefix, suffix))
         return when (key) {
-            Key.PARENS, Key.LPAREN, Key.RPAREN -> put("($inner)")
-            Key.DELETE -> put("")
+            Key.PARENS, Key.LPAREN, Key.RPAREN -> wrap("(", ")")
+            Key.DELETE -> edited(ExpressionEditor.replaceRange(state.editor, start, end, ""))
             in WRAP_PREFIX -> {
                 val name = edit(Editor(), key, state.inverse, state.functions).text
-                put((if (name.endsWith("(")) name else "$name(") + inner + ")")
+                wrap(if (name.endsWith("(")) name else "$name(", ")")
             }
             in WRAP_POSTFIX -> {
                 val suffix = edit(Editor("1"), key, state.inverse, state.functions).text.removePrefix("1")
-                put((if ((isPlainNumber(inner) && !inner.startsWith("−")) || isWrapped(inner)) inner else "($inner)") + suffix)
+                if ((isPlainNumber(inner) && !inner.startsWith("−")) || isWrapped(inner)) wrap("", suffix)
+                else wrap("(", ")$suffix")
             }
             else -> press(state.copy(editor = ExpressionEditor.replaceRange(state.editor, start, end, ""), resultShown = false), key)
         }
@@ -216,7 +217,7 @@ object Calculator {
             val end = selection.end.coerceIn(start, state.editor.text.length)
             val inner = state.editor.text.substring(start, end)
             if (inner.isNotEmpty()) {
-                val wrapped = ExpressionEditor.replaceRange(state.editor, start, end, "$text$inner)")
+                val wrapped = ExpressionEditor.wrap(state.editor, start, end, text, ")")
                 return state.copy(editor = wrapped, resultShown = false, error = null, selection = null)
             }
         }
@@ -388,7 +389,7 @@ object Calculator {
     private fun repeatTail(expression: String): String? {
         val match = Regex("([+−×÷^])(−?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:E[+−-]?\\d+)?)$").find(expression) ?: return null
         val before = expression.substring(0, match.range.first)
-        if (before.isEmpty() || before.last() in "+−×÷^√∛" || ExpressionEditor.openParentheses(before) != 0) return null
+        if (before.isEmpty() || before.last() in "+−×÷^√∛E" || ExpressionEditor.openParentheses(before) != 0) return null
         return match.value
     }
 

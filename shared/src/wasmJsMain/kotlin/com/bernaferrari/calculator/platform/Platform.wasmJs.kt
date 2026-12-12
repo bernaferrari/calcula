@@ -33,25 +33,31 @@ actual fun systemSeparators(): Separators {
     return Separators(decimal = separators[0], grouping = separators[1])
 }
 
+// Use the browser's time zone database, including historical daylight-saving offsets.
+// The normal history path only needs a Date, without allocating a formatter per row.
+private fun browserEpochDay(millis: Double, zoneId: String?): Double = js("""
+    {
+        const date = new Date(millis);
+        if (zoneId == null) return Math.floor((millis - date.getTimezoneOffset() * 60000) / 86400000);
+        const parts = new Intl.DateTimeFormat("en-US", {
+            timeZone: zoneId, year: "numeric", month: "numeric", day: "numeric"
+        }).formatToParts(date);
+        const number = type => Number(parts.find(part => part.type === type).value);
+        date.setUTCFullYear(number("year"), number("month") - 1, number("day"));
+        return Math.floor(date.getTime() / 86400000);
+    }
+""")
+
+internal actual fun localEpochDay(instant: kotlin.time.Instant, zoneId: String?): Long =
+    browserEpochDay(instant.toEpochMilliseconds().toDouble(), zoneId).toLong()
+
 actual fun formatDate(epochMillis: Long): String = jsFormatDate(epochMillis.toDouble())
 
 actual class KeyValueStore : StringStore {
-    // Safari Private Mode and QuotaExceededError take localStorage away; an in-memory
-    // fallback keeps the session working even though nothing survives a reload.
-    private val fallback = mutableMapOf<String, String?>()
-
-    actual override fun get(key: String): String? =
-        if (key in fallback) fallback[key]
-        else try { localStorage.getItem(key) } catch (_: Throwable) { null }
+    actual override fun get(key: String): String? = localStorage.getItem(key)
 
     actual override fun put(key: String, value: String?) {
-        try {
-            if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value)
-            fallback.remove(key)
-        } catch (_: Throwable) {
-            // The write failed; memory holds the latest value (including removals).
-            fallback[key] = value
-        }
+        if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value)
     }
 }
 

@@ -8,11 +8,15 @@ import kotlin.test.assertTrue
 
 /** Reference endpoints were generated with MPFR at 1,024–2,048 bits and rounded outwards. */
 class DecimalTranscendentalTest {
+    // These are interval checks. Native debug builds can spend several seconds on a single
+    // 300-digit root under load. Timeout behavior is exercised separately via checkCancelled.
+    private val referenceBudgetMillis = 30_000L
+
     private fun assertEncloses(
         expression: String, lower: String, upper: String, retry: Boolean = false, angle: AngleUnit = AngleUnit.DEGREES,
     ) {
         val value = CalcEngine.evaluateValue(expression, angle,
-            displaySettled = if (retry) ({ false }) else null, timeBudgetMillis = 4_000)
+            displaySettled = if (retry) ({ false }) else null, timeBudgetMillis = referenceBudgetMillis)
         val radius = assertNotNull(value.error, expression)
         assertTrue(value.v.subtract(radius) <= Decimal(lower), "$expression missed the lower reference bound")
         assertTrue(value.v.add(radius) >= Decimal(upper), "$expression missed the upper reference bound")
@@ -161,7 +165,7 @@ class DecimalTranscendentalTest {
         )
         for ((expression, lower, upper) in fixtures) {
             val value = CalcEngine.evaluateValue(expression, AngleUnit.RADIANS,
-                requestedDigits = 230, timeBudgetMillis = 4_000)
+                requestedDigits = 230, timeBudgetMillis = referenceBudgetMillis)
             val radius = assertNotNull(value.error, expression)
             assertTrue(radius < Decimal("1E-230"), "$expression did not refine past the original constants")
             assertTrue(value.v.subtract(radius) <= Decimal(lower), "$expression missed the lower reference bound")
@@ -179,8 +183,8 @@ class DecimalTranscendentalTest {
                 1 -> "tan(90−${coefficient}E−${random.nextInt(10, 28)})" to AngleUnit.DEGREES
                 else -> "cos(${coefficient}E−${random.nextInt(13, 35)})−1" to AngleUnit.RADIANS
             }
-            val normal = CalcEngine.evaluateValue(expression, angle, timeBudgetMillis = 4_000)
-            val refined = CalcEngine.evaluateValue(expression, angle, requestedDigits = 148, timeBudgetMillis = 4_000)
+            val normal = CalcEngine.evaluateValue(expression, angle, timeBudgetMillis = referenceBudgetMillis)
+            val refined = CalcEngine.evaluateValue(expression, angle, requestedDigits = 148, timeBudgetMillis = referenceBudgetMillis)
             val normalRadius = assertNotNull(normal.error, expression)
             val refinedRadius = assertNotNull(refined.error, expression)
             assertTrue(normal.v.subtract(refined.v).abs() <= normalRadius.add(refinedRadius), expression)
@@ -201,9 +205,9 @@ class DecimalTranscendentalTest {
                 4 -> "√(π+${coefficient}E−$exponent)"
                 else -> "∛(−e−${coefficient}E−$exponent)"
             }
-            val normal = CalcEngine.evaluateValue(expression, AngleUnit.RADIANS, timeBudgetMillis = 4_000)
+            val normal = CalcEngine.evaluateValue(expression, AngleUnit.RADIANS, timeBudgetMillis = referenceBudgetMillis)
             val refined = CalcEngine.evaluateValue(expression, AngleUnit.RADIANS,
-                requestedDigits = 300, timeBudgetMillis = 4_000)
+                requestedDigits = 300, timeBudgetMillis = referenceBudgetMillis)
             val normalRadius = assertNotNull(normal.error, expression)
             val refinedRadius = assertNotNull(refined.error, expression)
             assertTrue(normal.v.subtract(refined.v).abs() <= normalRadius.add(refinedRadius), expression)
@@ -230,9 +234,9 @@ class DecimalTranscendentalTest {
             val sign = if (random.nextBoolean()) "+" else "−"
             val offset = "${random.nextInt(1, 10)}E−${random.nextInt(2, 100)}"
             val expression = if (index % 3 == 0) "(1$sign$offset)^0.375" else "ln(1$sign$offset)"
-            val normal = CalcEngine.evaluateValue(expression, AngleUnit.DEGREES)
+            val normal = CalcEngine.evaluateValue(expression, AngleUnit.DEGREES, timeBudgetMillis = referenceBudgetMillis)
             val refined = CalcEngine.evaluateValue(expression, AngleUnit.DEGREES,
-                displaySettled = { false }, timeBudgetMillis = 2_000)
+                displaySettled = { false }, timeBudgetMillis = referenceBudgetMillis)
             val normalRadius = assertNotNull(normal.error, expression)
             val refinedRadius = assertNotNull(refined.error, expression)
             assertTrue(normal.v.subtract(refined.v).abs() <= normalRadius.add(refinedRadius), expression)

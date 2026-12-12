@@ -8,16 +8,18 @@ const googleSansFlex = Google_Sans_Flex({
   subsets: ["latin"],
   variable: "--font-google-sans-flex",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["system-ui", "sans-serif"],
 });
 
 const description =
-  "A calm, exact calculator for Android, iOS and the web. Every key hides two more functions: flick up or down to reach them. Graphs, a unit converter and a history you can reuse.";
+  "A calm, exact calculator for Android, iOS and the web. Flick keys up or down for extra functions. Graphs, a unit converter and a history you can reuse.";
 
 export const metadata: Metadata = {
   title: "Calcula: Flick a key. Get a function.",
   description,
   metadataBase: new URL("https://bernaferrari.github.io"),
-  keywords: ["calculator", "scientific calculator", "graphing calculator", "unit converter", "android", "ios", "open source"],
+  keywords: ["calculator", "scientific calculator", "graphing calculator", "unit converter", "android", "ios", "Kotlin Multiplatform"],
   authors: [{ name: "Bernardo Ferrari" }],
   openGraph: {
     type: "website",

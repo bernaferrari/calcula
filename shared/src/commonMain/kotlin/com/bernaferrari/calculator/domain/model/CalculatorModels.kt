@@ -25,6 +25,7 @@ data class CalculationHistory(
     val resultOperand: String? = null,
     /** Exact form of the result when it differs from the decimal on the tape. */
     val exactResult: String? = null,
+    val angleUnit: AngleUnit? = null,
 )
 
 enum class AngleUnit {

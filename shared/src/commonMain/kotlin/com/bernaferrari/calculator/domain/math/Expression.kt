@@ -30,6 +30,17 @@ internal sealed interface Expression {
     @Serializable @SerialName("b") data class Binary(val op: Char, val left: Expression, val right: Expression) : Expression
     @Serializable @SerialName("f") data class Call(val name: String, val input: Expression, val angle: AngleUnit) : Expression
 
+    /** Legacy history rows predate the explicit angle field. */
+    fun trigAngle(): AngleUnit? = when (this) {
+        is Call -> when (name) {
+            "sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹", "sec", "csc", "cot" -> angle
+            else -> input.trigAngle()
+        }
+        is Unary -> input.trigAngle()
+        is Binary -> left.trigAngle() ?: right.trigAngle()
+        else -> null
+    }
+
     companion object {
         private const val MAX_NODES = 512
         private const val MAX_SAVED_LENGTH = 32_768

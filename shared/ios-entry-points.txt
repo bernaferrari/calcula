@@ -1,0 +1,6 @@
+// The only Kotlin API used by the Swift app. Keep Compose internals out of Shared.h.
+function com.bernaferrari.calculator.MainViewController
+function com.bernaferrari.calculator.calculateForShortcut
+function com.bernaferrari.calculator.lastResultForShortcut
+property com.bernaferrari.calculator.ShortcutAnswer.spoken
+property com.bernaferrari.calculator.ShortcutAnswer.result

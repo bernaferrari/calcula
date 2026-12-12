@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.key
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.animation.animateContentSize
@@ -257,10 +258,13 @@ internal fun ParameterSliders(
                         maxLines = 1,
                         modifier = Modifier.padding(start = 10.dp).widthIn(min = 64.dp),
                     )
+                    val slider = remember(p.min, p.max) {
+                        SliderState(p.value.toFloat(), trackRange = p.min.toFloat()..p.max.toFloat())
+                    }
+                    slider.value = p.value.toFloat()
                     Slider(
-                        value = p.value.toFloat(),
+                        state = slider,
                         onValueChange = { playing = false; onChange(name, it.toDouble(), true) },
-                        valueRange = p.min.toFloat()..p.max.toFloat(),
                         modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                     )
                     IconButton(onClick = { onTick(); playing = !playing }) {

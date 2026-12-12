@@ -235,6 +235,7 @@
     <string name="tape_note_add">Add note</string>
     <string name="tape_note_edit">Edit note</string>
     <string name="tape_note_hint">Rent split, groceries…</string>
+    <string name="share_failed">Couldn’t share. Please try again.</string>
     <string name="history_share">Share</string>
     <string name="menu_statistics">Statistics</string>
     <string name="stats_count">Count</string>
@@ -285,4 +286,5 @@
     <string name="settings_default_tools">Default tools</string>
     <string name="graph_adjust_parameters">Adjust parameters</string>
     <string name="gesture_keyboard_shortcuts">With a hardware keyboard, focus a key and press Shift + ↑ or Shift + ↓ for its alternate function.</string>
+    <string name="storage_warning">Storage unavailable. Changes may be lost when you close Calcula.</string>
 </resources>

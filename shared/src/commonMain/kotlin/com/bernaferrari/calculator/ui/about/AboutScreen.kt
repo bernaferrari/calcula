@@ -56,6 +56,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -114,7 +116,25 @@ fun AboutScreen(onNavigateBack: () -> Unit) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val haptics = rememberHaptics(enabled = { prefs.hapticFeedback }, sounds = { prefs.soundEnabled })
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val open: (String) -> Unit = { runCatching { uri.openUri(it) } }
+    val unavailableLink = remember { mutableStateOf<String?>(null) }
+    val open: (String) -> Unit = { link ->
+        try {
+            uri.openUri(link)
+        } catch (_: IllegalArgumentException) {
+            // No app can handle this scheme. Leave the address available to copy.
+            unavailableLink.value = link.removePrefix("mailto:").substringBefore("?subject=")
+        }
+    }
+    unavailableLink.value?.let { address ->
+        val dismiss = { unavailableLink.value = null }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            text = { SelectionContainer { Text(address) } },
+            confirmButton = {
+                TextButton(onClick = dismiss) { Text(stringResource(Res.string.gesture_help_done)) }
+            },
+        )
+    }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.containerTransform("about", isScreen = true).fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {

@@ -235,6 +235,7 @@
     <string name="tape_note_add">Notiz hinzufügen</string>
     <string name="tape_note_edit">Notiz bearbeiten</string>
     <string name="tape_note_hint">Miete geteilt, Einkauf…</string>
+    <string name="share_failed">Teilen fehlgeschlagen. Bitte versuche es erneut.</string>
     <string name="history_share">Teilen</string>
     <string name="menu_statistics">Statistik</string>
     <string name="stats_count">Anzahl</string>
@@ -285,4 +286,5 @@
     <string name="settings_default_tools">Standardwerkzeuge</string>
     <string name="graph_adjust_parameters">Parameter anpassen</string>
     <string name="gesture_keyboard_shortcuts">Mit einer Hardwaretastatur: Taste fokussieren und Umschalt + ↑ oder Umschalt + ↓ für die alternative Funktion drücken.</string>
+    <string name="storage_warning">Speicher nicht verfügbar. Änderungen können beim Schließen von Calcula verloren gehen.</string>
 </resources>

@@ -16,6 +16,8 @@ data class Editor(
     val cursor: Int = text.length,
     internal val operands: List<AnswerOperand> = emptyList(),
     internal val savedExpression: String? = null,
+    /** Local to this history edit. Starting a new calculation restores the global preference. */
+    internal val historyAngle: AngleUnit? = null,
 ) {
     val left: Char? get() = text.getOrNull(cursor - 1)
     val isEmpty: Boolean get() = text.isEmpty()
@@ -269,6 +271,12 @@ object ExpressionEditor {
         return replace(e, from, end.coerceIn(from, e.text.length), s)
     }
 
+    /** Insert delimiters without retyping the selected operands from their rounded labels. */
+    internal fun wrap(e: Editor, start: Int, end: Int, prefix: String, suffix: String): Editor {
+        val right = replace(e, end, end, suffix)
+        return replace(right, start, start, prefix).copy(cursor = end + prefix.length + suffix.length)
+    }
+
     private fun insert(e: Editor, s: String): Editor = replace(e, e.cursor, e.cursor, s)
 
     private fun replace(e: Editor, start: Int, end: Int, s: String): Editor {
@@ -286,6 +294,6 @@ object ExpressionEditor {
             (before == null || (!before.isDigit() && before != '.')) &&
                 Tokenizer.numberEnd(text, numberStart) == it.end
         }
-        return Editor(text, start + s.length, bindings)
+        return Editor(text, start + s.length, bindings, historyAngle = e.historyAngle.takeIf { text.isNotEmpty() })
     }
 }

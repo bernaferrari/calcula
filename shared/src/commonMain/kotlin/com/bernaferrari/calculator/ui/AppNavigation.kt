@@ -23,6 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -31,6 +34,16 @@ import com.bernaferrari.calculator.ui.calculator.CalculatorScreen
 import com.bernaferrari.calculator.ui.graph.GraphScreen
 import com.bernaferrari.calculator.ui.converter.ConverterScreen
 import com.bernaferrari.calculator.ui.settings.SettingsScreen
+
+/** Dismiss the active tool before the surrounding navigation stack consumes Back. */
+@Composable
+internal fun ToolBackHandler(enabled: Boolean = true, dismiss: () -> Unit) {
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = enabled,
+        onBackCompleted = dismiss,
+    )
+}
 
 /** The app's places. The calculator is always at the bottom of the stack. */
 enum class Screen { Calculator, Settings, Converter, About, Graph, Programmer, CustomizeKeys, Statistics, Usage }
