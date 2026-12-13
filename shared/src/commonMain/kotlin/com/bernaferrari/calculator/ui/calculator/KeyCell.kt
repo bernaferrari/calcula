@@ -101,8 +101,8 @@ data class Hint(
 
 /**
  * One keypad key: a single label on a softly rounded tile that morphs toward a pill under the finger.
- * Keys with flick shortcuts show two tiny dots (above and below the label); drag up or down and a
- * single pill shows the chosen function. Hold still to see both directions.
+ * Keys with flick shortcuts show two tiny dots (above and below the label); hold or flick to see
+ * each function on its side of the key. The selected direction takes the accent color.
  */
 @Composable
 fun KeyCell(
@@ -377,22 +377,17 @@ fun KeyCell(
             }
         }
 
-        // Holding previews both directions. Once the finger picks a direction,
-        // only that function belongs on screen, even if the hold timer fired first.
-        val paired = revealed && selection == null && up != null && down != null
-        if (up != null && selection != Swipe.Down) {
-            FunctionOption(up, Swipe.Up, selection == Swipe.Up, revealed, paired)
-        }
-        if (down != null && selection != Swipe.Up) {
-            FunctionOption(down, Swipe.Down, selection == Swipe.Down, revealed, paired)
-        }
+        // A flick changes the highlight, not which options are visible.
+        val showOptions = revealed || selection != null
+        if (up != null) FunctionOption(up, Swipe.Up, selection, showOptions, paired = down != null)
+        if (down != null) FunctionOption(down, Swipe.Down, selection, showOptions, paired = up != null)
     }
 }
 
 @Composable
-private fun FunctionOption(hint: Hint, direction: Swipe, selected: Boolean, revealed: Boolean, paired: Boolean) {
+private fun FunctionOption(hint: Hint, direction: Swipe, selection: Swipe?, showOptions: Boolean, paired: Boolean) {
     val visible = remember { MutableTransitionState(false) }
-    visible.targetState = selected || revealed
+    visible.targetState = showOptions
     if (!visible.currentState && !visible.targetState) return
 
     val density = LocalDensity.current
@@ -425,7 +420,7 @@ private fun FunctionOption(hint: Hint, direction: Swipe, selected: Boolean, reve
             exit = if (reduceMotion) fadeOut(tween(120)) else fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
         ) {
             // Leave space for the shadow, selection scale and disabled-key shake.
-            OptionPill(hint.label, selected, hint.enabled, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            OptionPill(hint.label, selection == direction, hint.enabled, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }

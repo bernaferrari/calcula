@@ -205,7 +205,7 @@ class ComposeSmokeTest {
         assertEquals(1, clicks)
     }
 
-    @Test fun flickShowsOnlyTheSelectedFunctionEvenAfterHolding() {
+    @Test fun flickKeepsBothFunctionsVisibleAndCommitsOnlyTheSelectedDirection() {
         var chosen = ""
         compose.setContent {
             CalculatorTheme {
@@ -224,7 +224,7 @@ class ComposeSmokeTest {
         val key = compose.onNodeWithTag("eight")
         key.performTouchInput { down(center); moveTo(topCenter) }
         compose.onNodeWithText("cos").assertExists()
-        compose.onNodeWithText("cos⁻¹").assertDoesNotExist()
+        compose.onNodeWithText("cos⁻¹").assertExists()
         key.performTouchInput { up() }
         compose.runOnIdle { assertEquals("cos", chosen) }
 
@@ -232,8 +232,11 @@ class ComposeSmokeTest {
         compose.mainClock.advanceTimeBy(400)
         compose.onNodeWithText("cos").assertExists()
         compose.onNodeWithText("cos⁻¹").assertExists()
+        key.performTouchInput { moveTo(topCenter) }
+        compose.onNodeWithText("cos").assertExists()
+        compose.onNodeWithText("cos⁻¹").assertExists()
         key.performTouchInput { moveTo(bottomCenter) }
-        compose.onNodeWithText("cos").assertDoesNotExist()
+        compose.onNodeWithText("cos").assertExists()
         compose.onNodeWithText("cos⁻¹").assertExists()
         key.performTouchInput { up() }
         compose.runOnIdle { assertEquals("cos⁻¹", chosen) }
