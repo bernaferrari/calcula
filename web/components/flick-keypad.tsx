@@ -194,8 +194,8 @@ function Key({ spec, onPress, isInert }: { spec: Spec; onPress: (insert: string)
         <>
           {spec.up && <span className="absolute left-1/2 top-[5px] size-[3.5px] -translate-x-1/2 rounded-full bg-current opacity-35" />}
           {spec.down && <span className="absolute bottom-[5px] left-1/2 size-[3.5px] -translate-x-1/2 rounded-full bg-current opacity-35" />}
-          {spec.up && <Pill label={spec.up.label} show={open || pick != null} picked={pick === "up"} dim={isInert(spec.up.insert)} side="up" />}
-          {spec.down && <Pill label={spec.down.label} show={open || pick != null} picked={pick === "down"} dim={isInert(spec.down.insert)} side="down" />}
+          {spec.up && <Pill label={spec.up.label} show={pick === "up" || (open && !pick)} picked={pick === "up"} dim={isInert(spec.up.insert)} side="up" />}
+          {spec.down && <Pill label={spec.down.label} show={pick === "down" || (open && !pick)} picked={pick === "down"} dim={isInert(spec.down.insert)} side="down" />}
         </>
       )}
     </button>

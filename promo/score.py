@@ -4,10 +4,11 @@ import wave
 import numpy as np
 
 
-def score():
+def score(extended=False):
+    length = 34 if extended else 18
     sr = 48000
     rng = np.random.default_rng(14)
-    mix = np.zeros((sr * 18, 2))
+    mix = np.zeros((sr * length, 2))
 
     def add(start, duration, vol, voice, n=60, pan=0):
         i = round(start * sr)
@@ -53,25 +54,29 @@ def score():
         )
         mix[i : i + len(t)] += vol * a[:, None] * np.sqrt([1 - pan, 1 + pan])
 
-    for bar, (root, chord) in enumerate(
-        [
-            (38, [57, 61, 64, 66]),
-            (35, [54, 57, 61, 62]),
-            (31, [54, 57, 59, 62]),
-            (33, [52, 55, 59, 61]),
-            (38, [57, 61, 64, 66]),
-            (35, [54, 57, 61, 62]),
-            (31, [54, 57, 59, 62]),
-            (33, [52, 55, 59, 61]),
-            (38, [54, 57, 61, 64]),
-        ]
-    ):
-        b = bar * 2
+    harmony = [
+        (38, [57, 61, 64, 66]),
+        (35, [54, 57, 61, 62]),
+        (31, [54, 57, 59, 62]),
+        (33, [52, 55, 59, 61]),
+        (38, [57, 61, 64, 66]),
+        (35, [54, 57, 61, 62]),
+        (31, [54, 57, 59, 62]),
+        (33, [52, 55, 59, 61]),
+        (38, [54, 57, 61, 64]),
+    ]
+    order = list(range(9))
+    if extended:
+        order[4:4] = [4, 5, 2, 3]
+        order[-1:-1] = [0, 1, 6, 7]
+    for position, bar in enumerate(order):
+        root, chord = harmony[bar]
+        b = position * 2
         for j, n in enumerate(chord):
             add(b + 0.013 * j, 1.95, 0.078, "keys", n, (j - 1.5) * 0.36)
         for v in [0, 0.75, 1.5] if bar < 8 else [0]:
             add(b + v, 0.44, 0.245, "bass", root + (12 if v == 1.5 else 0))
-        if bar < 8:
+        if bar < 8 and not (extended and position in [5, 12]):
             for v in [0, 1, 1.75] if bar % 2 else [0, 0.75, 1.25]:
                 add(b + v, 0.42, 0.39, "kick")
             for v in [0.5, 1.5]:
@@ -100,9 +105,9 @@ def score():
             note = chord[[1, 2, 3, 0, 2][j]] + 12
             add(b + v, 0.95, 0.127, "pluck", note, 0.18)
             add(b + v + 0.375, 0.7, 0.034, "pluck", note, -0.55)
-    for t in [3, 9, 12, 15]:
+    for t in [3, 9, 17, 20, 23, 31] if extended else [3, 9, 12, 15]:
         add(t - 0.31, 0.54, 0.101, "sweep")
-    for t, n in [
+    cues = [
         (1, 76),
         (1.5, 69),
         (3.45, 71),
@@ -110,11 +115,26 @@ def score():
         (6.73, 69),
         (7.34, 73),
         (7.69, 76),
-        (12.7, 71),
-        (13.46, 74),
-    ]:
+    ]
+    if extended:
+        cues += [
+            (10, 74),
+            (11.5, 71),
+            (14.55, 78),
+            (14.85, 81),
+            (20.7, 71),
+            (21.46, 74),
+            (24.25, 74),
+            (25.5, 78),
+            (26.75, 81),
+            (28.5, 76),
+            (30, 81),
+        ]
+    else:
+        cues += [(12.7, 71), (13.46, 74)]
+    for t, n in cues:
         add(t, 0.2, 0.18, "pop", n)
-    mix *= np.clip((18 - np.arange(len(mix)) / sr) / 0.7, 0, 1)[:, None]
-    with wave.open("score.wav", "wb") as w:
+    mix *= np.clip((length - np.arange(len(mix)) / sr) / 0.7, 0, 1)[:, None]
+    with wave.open("extended.wav" if extended else "score.wav", "wb") as w:
         w.setparams((2, 2, sr, 0, "NONE", ""))
         w.writeframes((np.tanh(mix * 1.42) * 28600).astype("<i2").tobytes())

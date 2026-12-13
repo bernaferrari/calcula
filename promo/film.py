@@ -32,7 +32,7 @@ fonts = [
 
 
 def load(path):
-    return s.Image.MakeFromEncoded(s.Data.MakeFromFileName(path))
+    return s.Image.MakeFromEncoded(s.Data.MakeFromFileName(path)).makeRasterImage()
 
 
 dark, graph, conv = [
@@ -210,8 +210,26 @@ def calc(t):
         tap(223, 838, q - 1.3)
         tap(83, 1074, q - 1.65)
     if down and expr != "0":
-        label(expr[1:], 550, 436, 86, cream, 1, right=True)
-        label("√", 523 - 49 * (len(expr) - 1), 436, 82, mint, 2)
+        # Match RadicalDrawing.kt. The bar follows the actual width of the digits.
+        digits = expr[1:]
+        em = 86
+        baseline = 436 + 0.35 * em
+        face = s.Font(fonts[1], em)
+        face.setHinting(s.FontHinting.kNone)
+        face.setSubpixel(True)
+        left = 546 - face.measureText(digits)
+        c.drawString(digits, left, baseline, face, paint(cream))
+        hook = 0.69 * em
+        top = baseline - (0.85 if digits else 0.72) * em
+        path = s.Path()
+        path.moveTo(left - hook * .90, baseline - em * .33)
+        path.lineTo(left - hook * .74, baseline - em * .39)
+        path.lineTo(left - hook * .51, baseline - em * .03)
+        path.lineTo(left - hook * .11, top)
+        path.lineTo(546, top)
+        pen = stroke(cream, em * .082)
+        pen.setStrokeJoin(s.Paint.kRound_Join)
+        c.drawPath(path, pen)
     else:
         label(expr, 550, 436, 92, cream, 1, right=True)
     box(556, 440, 3, 85, 0, mint)

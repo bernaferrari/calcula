@@ -1,11 +1,11 @@
 [versions]
-glance = "1.2.0"
 activityCompose = "1.13.0"
 androidGradlePlugin = "9.5.3"
 bignum = "0.4.0"
-coroutines = "1.11.0"
 coreKtx = "1.19.1"
+coroutines = "1.11.0"
 datetime = "0.8.0"
+glance = "1.2.0"
 jetbrainsCompose = "1.13.0"
 jetbrainsLifecycle = "2.11.0"
 jetbrainsMaterial3 = "1.13.0"
@@ -20,10 +20,10 @@ skiko = "0.156.1"
 ws = "8.23.2"
 
 [libraries]
-androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
-androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "nav3Lifecycle" }
 bignum = { module = "com.ionspin.kotlin:bignum", version.ref = "bignum" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "jetbrainsCompose" }
@@ -34,9 +34,6 @@ compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.re
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "jetbrainsCompose" }
 compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "jetbrainsCompose" }
 compose-ui-test-manifest = "androidx.compose.ui:ui-test-manifest:1.13.1"
-robolectric-lib = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
-robolectric-android-all = "org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7"
-navigation-event-compose = "org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0"
 kotlinx-browser = "org.jetbrains.kotlinx:kotlinx-browser:0.6.1"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
@@ -47,7 +44,10 @@ lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-vie
 lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrainsLifecycle" }
 lifecycle-viewmodel-savedstate = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate", version.ref = "jetbrainsLifecycle" }
 material-kolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
+navigation-event-compose = "org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0"
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "jetbrainsNavigation3Ui" }
+robolectric-android-all = "org.robolectric:android-all-instrumented:17-robolectric-16653203-i7"
+robolectric-lib = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 skiko-wasm-js = { module = "org.jetbrains.skiko:skiko-wasm-js", version.ref = "skiko" }
 
 [plugins]

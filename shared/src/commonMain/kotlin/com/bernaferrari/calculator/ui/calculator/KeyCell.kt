@@ -30,14 +30,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,7 +102,7 @@ data class Hint(
 /**
  * One keypad key: a single label on a softly rounded tile that morphs toward a pill under the finger.
  * Keys with flick shortcuts show two tiny dots (above and below the label); drag up or down and a
- * cookie-shaped bubble pops above the finger showing what will be inserted.
+ * single pill shows the chosen function. Hold still to see both directions.
  */
 @Composable
 fun KeyCell(
@@ -339,7 +338,7 @@ fun KeyCell(
         // Like the dots, the names belong to the key, not the face: they stay put while the face
         // follows the finger.
         Box(Modifier.matchParentSize().padding(vertical = FaceInset)) {
-            if (hints == FlickHints.LABELS || hints == FlickHints.HALF) {
+            if (selection == null && !revealed && (hints == FlickHints.LABELS || hints == FlickHints.HALF)) {
                 val compact = with(density) { keyHeight.toDp() } < 60.dp
                 val small = TextStyle(
                     fontSize = if (compact) 12.sp else 14.sp,
@@ -378,38 +377,43 @@ fun KeyCell(
             }
         }
 
-        val options = remember { MutableTransitionState(false) }
-        options.targetState = revealed || selection != null
-        if (options.currentState || options.targetState) {
-            FunctionOptions(
-                visible = options,
-                up = up,
-                down = down,
-                selection = selection,
-            )
+        // Holding previews both directions. Once the finger picks a direction,
+        // only that function belongs on screen, even if the hold timer fired first.
+        val paired = revealed && selection == null && up != null && down != null
+        if (up != null && selection != Swipe.Down) {
+            FunctionOption(up, Swipe.Up, selection == Swipe.Up, revealed, paired)
+        }
+        if (down != null && selection != Swipe.Up) {
+            FunctionOption(down, Swipe.Down, selection == Swipe.Down, revealed, paired)
         }
     }
 }
 
-/**
- * Keep both directions together above the finger, or below the key when the top edge is close.
- */
 @Composable
-private fun FunctionOptions(
-    visible: MutableTransitionState<Boolean>,
-    up: Hint?,
-    down: Hint?,
-    selection: Swipe?,
-) {
-    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
-    val position = remember(gap) {
+private fun FunctionOption(hint: Hint, direction: Swipe, selected: Boolean, revealed: Boolean, paired: Boolean) {
+    val visible = remember { MutableTransitionState(false) }
+    visible.targetState = selected || revealed
+    if (!visible.currentState && !visible.targetState) return
+
+    val density = LocalDensity.current
+    val gap = with(density) { 6.dp.roundToPx() }
+    val room = with(density) { 10.dp.roundToPx() }
+    val position = remember(direction, gap, room, paired) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val left = anchorBounds.center.x - popupContentSize.width / 2
-                val above = anchorBounds.top - gap - popupContentSize.height
-                val top = if (above >= 0) above else anchorBounds.bottom + gap
+                val above = anchorBounds.top - gap - popupContentSize.height + room
+                val below = anchorBounds.bottom + gap - room
+                val maxTop = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+                // If both pills need the same side at a screen edge, put the
+                // opposite direction one row farther away, keeping them distinct.
+                val extra = if (paired) popupContentSize.height else 0
+                val top = when (direction) {
+                    Swipe.Up -> if (above >= 0) above else below + extra
+                    Swipe.Down -> if (below <= maxTop) below else above - extra
+                }
                 return IntOffset(left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
-                    top.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+                    top.coerceIn(0, maxTop))
             }
         }
     }
@@ -420,12 +424,8 @@ private fun FunctionOptions(
             enter = if (reduceMotion) fadeIn(tween(90)) else fadeIn(tween(90)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), initialScale = 0.7f),
             exit = if (reduceMotion) fadeOut(tween(120)) else fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
         ) {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.onSurface) {
-                Column(Modifier.padding(4.dp)) {
-                    if (up != null) OptionPill("↑  ${up.label}", selection == Swipe.Up, up.enabled, Modifier)
-                    if (down != null) OptionPill("↓  ${down.label}", selection == Swipe.Down, down.enabled, Modifier)
-                }
-            }
+            // Leave space for the shadow, selection scale and disabled-key shake.
+            OptionPill(hint.label, selected, hint.enabled, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }
@@ -462,6 +462,7 @@ private fun OptionPill(label: String, selected: Boolean, enabled: Boolean, modif
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .widthIn(min = 84.dp, max = 240.dp)
+            .heightIn(min = 52.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(

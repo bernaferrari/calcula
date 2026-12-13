@@ -205,6 +205,40 @@ class ComposeSmokeTest {
         assertEquals(1, clicks)
     }
 
+    @Test fun flickShowsOnlyTheSelectedFunctionEvenAfterHolding() {
+        var chosen = ""
+        compose.setContent {
+            CalculatorTheme {
+                KeyCell(
+                    container = MaterialTheme.colorScheme.surfaceContainer,
+                    content = MaterialTheme.colorScheme.onSurface,
+                    description = "8",
+                    haptics = rememberHaptics(enabled = { false }),
+                    onClick = { chosen = "8" },
+                    up = Hint("cos") { chosen = "cos" },
+                    down = Hint("cos⁻¹") { chosen = "cos⁻¹" },
+                    modifier = Modifier.size(96.dp).testTag("eight"),
+                ) { androidx.compose.material3.Text("8") }
+            }
+        }
+        val key = compose.onNodeWithTag("eight")
+        key.performTouchInput { down(center); moveTo(topCenter) }
+        compose.onNodeWithText("cos").assertExists()
+        compose.onNodeWithText("cos⁻¹").assertDoesNotExist()
+        key.performTouchInput { up() }
+        compose.runOnIdle { assertEquals("cos", chosen) }
+
+        key.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithText("cos").assertExists()
+        compose.onNodeWithText("cos⁻¹").assertExists()
+        key.performTouchInput { moveTo(bottomCenter) }
+        compose.onNodeWithText("cos").assertDoesNotExist()
+        compose.onNodeWithText("cos⁻¹").assertExists()
+        key.performTouchInput { up() }
+        compose.runOnIdle { assertEquals("cos⁻¹", chosen) }
+    }
+
     @Test fun keyCellInertHintDoesNotFire() {
         var ups = 0
         compose.setContent {
