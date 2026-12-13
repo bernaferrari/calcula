@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -226,6 +228,35 @@ class ComposeSmokeTest {
         compose.onNodeWithTag("key").performTouchInput { swipeUp(durationMillis = 200) }
         compose.waitForIdle()
         assertEquals(0, ups)
+    }
+
+    @Test fun equalsReplacesThePreviewWithoutOverlappingEntries() {
+        val store = MemoryStringStore()
+        val dispatcher = UnconfinedTestDispatcher()
+        val prefs = StoredPreferencesRepository(store, dispatcher)
+        kotlinx.coroutines.runBlocking { prefs.updateShowHistory(false) }
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, dispatcher), prefs,
+            SavedStateHandle(), dispatcher, CoroutineScope(dispatcher))
+        compose.setContent {
+            CalculatorTheme { CalculatorScreen("", {}, {}, viewModel = vm) }
+        }
+        compose.runOnIdle { vm.onInsertText("40+2") }
+        compose.onNodeWithText("= 42").assertExists()
+
+        // Inspect the transition itself, before an outgoing entry could finish fading away.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { vm.onKey(Key.EQUALS) }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onAllNodesWithText("= 42", useUnmergedTree = true).assertCountEquals(1)
+            compose.onNodeWithText("40+2", useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { vm.onKey(Key.EQUALS) }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithText("= 42", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText("= 44").assertExists()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun historyDeleteAndUndoRestoresEntry() {

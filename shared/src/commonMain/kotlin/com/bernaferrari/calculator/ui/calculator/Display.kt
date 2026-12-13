@@ -38,13 +38,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -138,7 +135,7 @@ private data class Entry(
     val preview: String?,
     val error: CalcError?,
     val openParentheses: Int,
-    val generation: Int,
+    val clearGeneration: Int,
     val angleUnit: AngleUnit,
     val selection: Span?,
     val resultDisplay: ResultDisplay?,
@@ -150,7 +147,7 @@ private data class Entry(
 
 /**
  * The upper half: a tape of past calculations (newest at the bottom, scroll up for more) above
- * the live entry. `=` rolls the entry up into the tape; AC squishes it away.
+ * the live entry. Results update in place. Only AC animates the entry away.
  */
 @Composable
 fun CalculatorDisplay(
@@ -226,13 +223,14 @@ fun CalculatorDisplay(
                 expanded = historyOpen,
                 onNote = onNote,
                 onShare = onShareHistory,
-                // Right after `=`, the big number below *is* the newest answer; don't say it twice.
-                hideNewestResult = state.resultShown && !historyOpen,
+                // The new history row may arrive after the result. Keep the previous answer
+                // visible until the tape actually contains the number being shown below.
+                hideNewestResult = state.resultShown && !historyOpen && state.history.firstOrNull()?.result == state.text,
                 topInset = topInset,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             val entry = Entry(
-                state.text, state.cursor, state.resultShown, state.preview, state.error, state.openParentheses, state.generation, state.angleUnit, state.selection,
+                state.text, state.cursor, state.resultShown, state.preview, state.error, state.openParentheses, state.clearGeneration, state.angleUnit, state.selection,
                 state.resultDisplay, state.extendedDisplay, state.previewApproximate, state.memory, state.refiningDigits,
             )
             // History mode is about the past: the live entry steps aside until the keypad returns.
@@ -252,18 +250,10 @@ fun CalculatorDisplay(
             } else
             AnimatedContent(
                 targetState = entry,
-                contentKey = { it.generation },
+                contentKey = { it.clearGeneration },
                 transitionSpec = {
                     if (reduceMotion) {
                         fadeIn(tween(120)) togetherWith fadeOut(tween(120))
-                    } else if (targetState.resultShown) {
-                        // `=`: the question lifts a little and fades (its copy appears on the tape just after),
-                        // while the answer grows in place from the size of the preview line.
-                        (scaleIn(spring(dampingRatio = 0.7f, stiffness = 500f), initialScale = 34f / 72f, transformOrigin = TransformOrigin(1f, 0.8f)) +
-                            fadeIn(tween(90))) togetherWith
-                            (slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 6 } +
-                                scaleOut(tween(180), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)) +
-                                fadeOut(tween(110)))
                     } else {
                         // AC: the expression squishes away and a fresh 0 bounces in.
                         (scaleIn(spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 0.5f)) +
@@ -320,7 +310,7 @@ private fun LiveEntry(
     val formatColors = DisplayFormatter.Colors(operator = colors.primary, function = colors.onSurfaceVariant, ghost = colors.outlineVariant)
     val result = entry.resultDisplay
     val exactForm = result?.exactForm
-    var showExact by remember(entry.generation, entry.text) { mutableStateOf(false) }
+    var showExact by remember(entry.resultShown, entry.text, exactForm) { mutableStateOf(false) }
     val extended = entry.extendedDisplay
     val digitsScroll = rememberScrollState()
     val requestMore by rememberUpdatedState(onMoreDigits)
@@ -501,7 +491,7 @@ private fun LiveEntry(
                     }
                 }
                 // Long answers shrink to fit rather than running off the edge.
-                entry.preview != null -> FitText(
+                entry.preview != null -> BasicText(
                     (if (entry.previewApproximate) "≈ " else "= ") + formatter.number(entry.preview),
                     style = TextStyle(
                         fontFamily = GoogleSansFlex,
@@ -509,8 +499,10 @@ private fun LiveEntry(
                         color = colors.onSurfaceVariant,
                         textAlign = TextAlign.End,
                     ),
-                    maxSize = 34.sp,
-                    minSize = 16.sp,
+                    // Fit during measurement so the new value is visible on its first frame.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp, stepSize = 1.sp),
+                    maxLines = 1,
+                    softWrap = false,
                     // The answer you're after: tap it to take it, same as `=`.
                     modifier = Modifier.weight(1f).padding(start = 12.dp).clickable(
                         interactionSource = null,

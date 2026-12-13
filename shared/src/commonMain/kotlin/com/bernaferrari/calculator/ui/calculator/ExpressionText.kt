@@ -89,7 +89,7 @@ internal fun ExpressionText(
     val reduceMotion = LocalReduceMotion.current
     LaunchedEffect(text, cursor, reduceMotion) {
         blink.snapTo(1f)
-        if (reduceMotion) return@LaunchedEffect
+        if (reduceMotion || cursor == null) return@LaunchedEffect
         while (true) {
             delay(550)
             blink.animateTo(0f, tween(150))
@@ -131,8 +131,12 @@ internal fun ExpressionText(
                 }
             }
         }
-        val animated by animateFloatAsState(target, tween(160), label = "entrySize")
-        val fontSize = (if (LocalReduceMotion.current) target else animated).sp
+        // A result can be much wider than the expression. Use its fitted size immediately
+        // instead of briefly wrapping the answer at the previous editing size.
+        val fontSize = if (cursor == null || reduceMotion) target.sp else {
+            val animated by animateFloatAsState(target, tween(160), label = "entrySize")
+            animated.sp
+        }
         val cubeIndex = if (radicals.any { it.cube }) remember(measurer, fontSize, family) {
             measurer.measure("3", TextStyle(fontFamily = family, fontSize = fontSize * 0.3f))
         } else null

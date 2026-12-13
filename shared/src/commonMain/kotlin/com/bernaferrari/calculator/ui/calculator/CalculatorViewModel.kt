@@ -31,7 +31,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -80,8 +79,8 @@ data class CalculatorUiState(
     val pinnedTool: PinnedTool? = null,
     val keypadScale: Float = 1f,
     val decimalSeparator: DecimalSeparator = DecimalSeparator.AUTO,
-    /** Bumps on every `=` and clear, so the display can animate the hand-off. */
-    val generation: Int = 0,
+    /** Only clearing starts a new display transition. Results replace the entry in place. */
+    val clearGeneration: Int = 0,
     /** Keys that would do nothing to the expression right now; the keypad dims its functions. */
     val inert: Set<Key> = emptySet(),
     /** Text picked in the display, in raw offsets; the next key acts on it. */
@@ -129,7 +128,7 @@ class CalculatorViewModel(
             fraction = savedState["fraction"],
         ),
     )
-    private val generation = MutableStateFlow(0)
+    private val clearGeneration = MutableStateFlow(0)
     private data class ExtendedDisplay(val number: NumericDisplay? = null, val canRequestMore: Boolean = true, val loading: Boolean = false)
     private val extended = MutableStateFlow(ExtendedDisplay())
     private val rpn = MutableStateFlow(
@@ -158,7 +157,6 @@ class CalculatorViewModel(
         .distinctUntilChanged()
         .mapLatest { input ->
             if (Calculator.isPlainNumber(input.editor.text)) return@mapLatest input to null
-            delay(60)
             input to CalculatorWork.preview(input.editor, input.angle, input.decimals, input.notation, input.functions)
         }
         .flowOn(evaluationDispatcher)
@@ -207,8 +205,8 @@ class CalculatorViewModel(
         combine(calc, rpn, edits.disabledKeys, extended, inertBase) { a, b, disabled, digits, inert ->
             Quad(a, b, digits, inert + disabled)
         },
-        preview, historyRepository.getAllHistory(), prefs, generation,
-    ) { (calc, rpn, extended, inertBase), (previewInput, previewResult), history, prefs, generation ->
+        preview, historyRepository.getAllHistory(), prefs, clearGeneration,
+    ) { (calc, rpn, extended, inertBase), (previewInput, previewResult), history, prefs, clearGeneration ->
         val preview = previewResult.takeIf { !calc.resultShown && previewInput == calc.previewInput() }
         CalculatorUiState(
             text = calc.editor.text,
@@ -234,7 +232,7 @@ class CalculatorViewModel(
             pinnedTool = prefs.pinnedTool,
             keypadScale = prefs.keypadScale,
             decimalSeparator = prefs.decimalSeparator,
-            generation = generation,
+            clearGeneration = clearGeneration,
             inert = if (prefs.rpn) setOf(Key.UNDO, Key.REDO) else inertBase,
             selection = calc.selection,
             fraction = calc.fraction,
@@ -371,14 +369,13 @@ class CalculatorViewModel(
             is Outcome.Evaluated -> {
                 pendingCalculations++
                 saveUsage()
-                generation.update { it + 1 }
                 history.record(
                     CalculationHistory(expression = outcome.expression, result = outcome.result, angleUnit = next.angleUnit, answerOperand = outcome.answerOperand,
                         approximate = outcome.approximate, resultOperand = next.editor.saveAnswer(),
                         exactResult = Calculator.resultDisplay(next.editor)?.exactForm),
                 )
             }
-            Outcome.Cleared -> generation.update { it + 1 }
+            Outcome.Cleared -> clearGeneration.update { it + 1 }
             else -> Unit
         }
         if (outcome != Outcome.None) _events.tryEmit(outcome)
