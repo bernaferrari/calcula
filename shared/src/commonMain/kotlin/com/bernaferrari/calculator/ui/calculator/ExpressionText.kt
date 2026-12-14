@@ -1,7 +1,6 @@
 package com.bernaferrari.calculator.ui.calculator
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -111,7 +110,9 @@ internal fun ExpressionText(
                 textDirection = TextDirection.Ltr,
             )
         }
-        val target = remember(rendered, width, maxFontSize, family, level) {
+        // Fit the new text before its first layout. Interpolating from the previous size
+        // can briefly wrap a digit group and push the history tape up by a whole line.
+        val fontSize = remember(measurer, rendered, width, maxFontSize, family, level) {
             val steps = EntrySteps.map { maxFontSize.value * it }
             val singleLine = steps.firstOrNull { size ->
                 measurer.measure(rendered, style(size.sp), maxLines = 1, softWrap = false, constraints = Constraints()).size.width <= width
@@ -130,13 +131,7 @@ internal fun ExpressionText(
                     if (compact.hasClosingParensOnSeparateLine()) minimum else smaller
                 }
             }
-        }
-        // A result can be much wider than the expression. Use its fitted size immediately
-        // instead of briefly wrapping the answer at the previous editing size.
-        val fontSize = if (cursor == null || reduceMotion) target.sp else {
-            val animated by animateFloatAsState(target, tween(160), label = "entrySize")
-            animated.sp
-        }
+        }.sp
         val cubeIndex = if (radicals.any { it.cube }) remember(measurer, fontSize, family) {
             measurer.measure("3", TextStyle(fontFamily = family, fontSize = fontSize * 0.3f))
         } else null

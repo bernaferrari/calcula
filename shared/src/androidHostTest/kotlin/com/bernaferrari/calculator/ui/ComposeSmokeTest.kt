@@ -4,6 +4,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.bernaferrari.calculator.domain.model.FlickHints
 import com.bernaferrari.calculator.ui.calculator.MainKeypad
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.TextLayoutResult
+import com.bernaferrari.calculator.ui.calculator.ExpressionText
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.input.key.Key as HardwareKey
@@ -34,6 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -82,13 +88,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [37])
 class ComposeSmokeTest {
     @get:Rule val compose = createComposeRule()
 
@@ -265,6 +272,48 @@ class ComposeSmokeTest {
         compose.onNodeWithTag("key").performTouchInput { swipeUp(durationMillis = 200) }
         compose.waitForIdle()
         assertEquals(0, ups)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun editsAndHistoryRecallUseTheFinalLayoutOnTheFirstFrame() {
+        val formatter = DisplayFormatter()
+        fun formatted(raw: String) = formatter.format(raw, 0, null, breakable = true).text
+        val expression = mutableStateOf(formatted("cos(888888888)"))
+        compose.setContent {
+            CalculatorTheme {
+                Box(Modifier.width(312.dp)) {
+                    val text = expression.value
+                    ExpressionText(text, text.length, 64.sp, MaterialTheme.colorScheme.onSurface,
+                        onTap = {}, selection = null, onSelect = {}, onAnchor = {})
+                }
+            }
+        }
+        fun layout(): TextLayoutResult {
+            val results = mutableListOf<TextLayoutResult>()
+            val action = SemanticsActions.GetTextLayoutResult
+            compose.onNode(SemanticsMatcher.keyIsDefined(action))
+                .performSemanticsAction(action) { assertTrue(it(results)) }
+            return results.single()
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            for (raw in listOf("cos(8888888888)", "2+3", "123456789×987654321+123456789")) {
+                compose.runOnIdle { expression.value = formatted(raw) }
+                // Ignore frames still showing the previous expression.
+                val first = (1..8).firstNotNullOf {
+                    compose.mainClock.advanceTimeByFrame()
+                    layout().takeIf { it.layoutInput.text.text == expression.value.text }
+                }
+                compose.mainClock.advanceTimeBy(250)
+                val settled = layout()
+                assertEquals(settled.lineCount, first.lineCount, raw)
+                assertEquals(settled.layoutInput.style.fontSize, first.layoutInput.style.fontSize, raw)
+                assertEquals(settled.size, first.size, raw)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun equalsReplacesThePreviewWithoutOverlappingEntries() {
