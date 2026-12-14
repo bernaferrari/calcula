@@ -45,8 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -299,23 +297,21 @@ private fun TapeEntry(
                     style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp, textAlign = TextAlign.End),
                     color = colors.onSurfaceVariant,
                 )
-                // Keep the relationship visible while the answer animates onto the tape.
-                Text(if (entry.approximate) "  ≈" else "  =", style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp), color = colors.outline, maxLines = 1)
-                AnimatedVisibility(
-                    visible = showResult,
-                    enter = if (LocalReduceMotion.current) fadeIn() else expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Start) + fadeIn(tween(220, delayMillis = 60)),
-                    exit = if (LocalReduceMotion.current) fadeOut() else shrinkHorizontally(tween(120)) + fadeOut(tween(80)),
-                ) {
-                    Text(
-                        buildAnnotatedString {
-                            append("  ")
+                // Measure the relation and answer as one item so they move to the next
+                // line together, even on the first frame after the live result changes.
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = colors.outline, fontWeight = FontWeight.Normal)) {
+                            append(if (entry.approximate) "  ≈" else "  =")
+                        }
+                        if (showResult) {
+                            append("\u00A0")
                             append(formatter.number(entry.result))
-                        },
-                        style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp, fontWeight = FontWeight.Medium),
-                        color = colors.onSurface,
-                        maxLines = 1,
-                    )
-                }
+                        }
+                    },
+                    style = TextStyle(fontFamily = GoogleSansFlex, fontSize = 22.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End),
+                    color = colors.onSurface,
+                )
             }
             Box(Modifier.align(Alignment.BottomEnd)) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

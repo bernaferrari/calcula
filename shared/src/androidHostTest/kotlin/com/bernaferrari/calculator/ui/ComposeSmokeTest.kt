@@ -7,7 +7,16 @@ import com.bernaferrari.calculator.ui.calculator.MainKeypad
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.bernaferrari.calculator.domain.model.CalculationHistory
+import com.bernaferrari.calculator.ui.calculator.Tape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLayoutResult
+import com.bernaferrari.calculator.ui.calculator.CalculatorUiState
+import com.bernaferrari.calculator.ui.calculator.FitText
+import com.bernaferrari.calculator.ui.calculator.RpnEntry
 import com.bernaferrari.calculator.ui.calculator.ExpressionText
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -274,6 +283,14 @@ class ComposeSmokeTest {
         assertEquals(0, ups)
     }
 
+    private fun textLayout(): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = SemanticsActions.GetTextLayoutResult
+        compose.onNode(SemanticsMatcher.keyIsDefined(action))
+            .performSemanticsAction(action) { assertTrue(it(results)) }
+        return results.single()
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun editsAndHistoryRecallUseTheFinalLayoutOnTheFirstFrame() {
         val formatter = DisplayFormatter()
@@ -288,13 +305,6 @@ class ComposeSmokeTest {
                 }
             }
         }
-        fun layout(): TextLayoutResult {
-            val results = mutableListOf<TextLayoutResult>()
-            val action = SemanticsActions.GetTextLayoutResult
-            compose.onNode(SemanticsMatcher.keyIsDefined(action))
-                .performSemanticsAction(action) { assertTrue(it(results)) }
-            return results.single()
-        }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         try {
@@ -303,10 +313,10 @@ class ComposeSmokeTest {
                 // Ignore frames still showing the previous expression.
                 val first = (1..8).firstNotNullOf {
                     compose.mainClock.advanceTimeByFrame()
-                    layout().takeIf { it.layoutInput.text.text == expression.value.text }
+                    textLayout().takeIf { it.layoutInput.text.text == expression.value.text }
                 }
                 compose.mainClock.advanceTimeBy(250)
-                val settled = layout()
+                val settled = textLayout()
                 assertEquals(settled.lineCount, first.lineCount, raw)
                 assertEquals(settled.layoutInput.style.fontSize, first.layoutInput.style.fontSize, raw)
                 assertEquals(settled.size, first.size, raw)
@@ -314,6 +324,81 @@ class ComposeSmokeTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun fittedValuesUseTheirFinalHeightOnFirstLayout() {
+        val heights = mutableListOf<Int>()
+        val value = "123456789012345"
+        compose.setContent {
+            CalculatorTheme {
+                FitText(value, TextStyle.Default, 52.sp, 14.sp,
+                    Modifier.width(180.dp).onSizeChanged { heights.add(it.height) })
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(1, heights.size)
+        assertFalse(textLayout().hasVisualOverflow)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun fittedValuesWrapOnlyAtMinimumSize() {
+        val value = mutableStateOf("123456789012345")
+        compose.setContent {
+            CalculatorTheme {
+                FitText(value.value, TextStyle.Default, 52.sp, 14.sp, Modifier.width(180.dp), wrapAtMinimum = true)
+            }
+        }
+        val fitted = textLayout()
+        assertEquals(1, fitted.lineCount)
+        assertFalse(fitted.hasVisualOverflow)
+        compose.runOnIdle { value.value = value.value.repeat(3) }
+        val wrapped = textLayout()
+        assertTrue(wrapped.getLineBottom(0) < fitted.getLineBottom(0))
+        assertTrue(wrapped.lineCount > 1)
+        assertFalse(wrapped.hasVisualOverflow)
+    }
+
+    @Test fun rpnStackChangesKeepTheCurrentValueAnchored() {
+        val stack = mutableStateOf(listOf("8"))
+        compose.setContent {
+            CalculatorTheme {
+                Box(Modifier.size(300.dp), contentAlignment = Alignment.BottomEnd) {
+                    RpnEntry(CalculatorUiState(rpn = true, stack = stack.value), DisplayFormatter(), 48.sp, {})
+                }
+            }
+        }
+        fun currentBottom() = compose.onNodeWithText("8").fetchSemanticsNode().boundsInRoot.bottom
+        val initial = currentBottom()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { stack.value = listOf("8", "7", "6") }
+            repeat(5) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+            compose.onNodeWithText("7").assertExists()
+            assertEquals(initial, currentBottom())
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun historyKeepsTheRelationWithAWrappedAnswer() {
+        val entry = CalculationHistory(expression = "cos(8888888888)", result = "0.99026806874157", approximate = true)
+        val formatter = DisplayFormatter()
+        compose.setContent {
+            CalculatorTheme {
+                Tape(listOf(entry), formatter, rememberLazyListState(), expanded = false, hideNewestResult = false,
+                    onUseResult = {}, onEditExpression = null, onDeleteEntry = {}, onClearAll = {}, onCopy = {},
+                    modifier = Modifier.size(300.dp))
+            }
+        }
+        val answer = compose.onNodeWithText("≈", substring = true, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        answer.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val line = layouts.single()
+        assertTrue(line.layoutInput.text.text.endsWith(formatter.number(entry.result)))
+        assertEquals(1, line.lineCount)
+        assertFalse(line.hasVisualOverflow)
     }
 
     @Test fun equalsReplacesThePreviewWithoutOverlappingEntries() {

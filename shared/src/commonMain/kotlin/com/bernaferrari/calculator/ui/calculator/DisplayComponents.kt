@@ -93,7 +93,11 @@ internal fun RpnEntry(
     val colors = MaterialTheme.colorScheme
     Column(
         horizontalAlignment = Alignment.End,
-        modifier = modifier.fillMaxWidth().animateContentSize(com.bernaferrari.calculator.ui.motionSpec(spring())).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            // Grow the stack upward while X stays next to the keypad.
+            .animateContentSize(com.bernaferrari.calculator.ui.motionSpec(spring()), alignment = Alignment.BottomEnd)
+            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
     ) {
         val above = state.stack.drop(1).take(3)
         above.indices.reversed().forEach { i ->
