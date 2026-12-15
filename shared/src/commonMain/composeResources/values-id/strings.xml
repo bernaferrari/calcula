@@ -271,7 +271,7 @@
     <string name="programmer_hide_bits">Sembunyikan bit</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Gestur tombol</string>
-    <string name="gesture_help_body">Usap tombol ke atas untuk fungsi di atasnya, atau ke bawah untuk fungsi di bawahnya. Tahan untuk melihat kedua fungsi sebelum memilih.\n\nUsap tombol hapus ke atas untuk mengurungkan edit atau ke bawah untuk mengulanginya. Pintasan ini berlaku dalam mode input ekspresi standar.\n\nKetuk pratinjau hasil untuk menggunakannya. Ketuk ekspresi dua kali untuk memilih teks, lalu terapkan fungsi atau tanda kurung pada pilihan itu.\n\nPilih Label di Pengaturan untuk melihat kedua arah usapan. Panduan ini dapat dibuka kembali dari Pengaturan kapan saja.</string>
+    <string name="gesture_help_body">Usap tombol ke atas untuk fungsi di atasnya, atau ke bawah untuk fungsi di bawahnya. Tahan untuk melihat kedua fungsi sebelum memilih.\n\nUsap tombol hapus ke atas untuk mengurungkan edit atau ke bawah untuk mengulanginya. Pintasan ini berlaku dalam mode input ekspresi standar.\n\nKetuk pratinjau untuk menggunakan hasil atau tekan lama untuk menyalinnya. Ketuk ekspresi dua kali untuk memilih teks, lalu terapkan fungsi atau tanda kurung pada pilihan itu.\n\nPilih Label di Pengaturan untuk melihat kedua arah usapan. Panduan ini dapat dibuka kembali dari Pengaturan kapan saja.</string>
     <string name="gesture_help_done">Mengerti</string>
     <string name="accessibility_back">Kembali</string>
     <string name="accessibility_more_options">Opsi lainnya</string>

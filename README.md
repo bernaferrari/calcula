@@ -51,7 +51,7 @@ History gets its own pane on tablets and foldables, keeping previous calculation
 ## A few gestures
 
 - **Flick up or down** on a key for its scientific functions. Hold it to reveal both.
-- **Tap the answer preview** to accept it, just like pressing equals.
+- **Tap the answer preview** to accept it, or **hold it** to copy the value and keep editing.
 - **Double-tap the expression** to select, then apply a function or parentheses to that selection.
 - **Flick backspace up or down** to undo or redo.
 

@@ -19,8 +19,6 @@ if (releaseSigningFile.isFile) {
 }
 
 android {
-    // Calcula ships under its own id. The old Calculator++ listing (org.solovyev.android.calculator)
-    // is a different app as far as Android and Play are concerned: no data or updates carry over.
     namespace = "com.bernaferrari.calculator"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
@@ -30,7 +28,7 @@ android {
         applicationId = "com.bernaferrari.calcula"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
+        versionCode = 8
         versionName = "1.0"
     }
 

@@ -274,7 +274,7 @@
     <string name="programmer_hide_bits">Hide bits</string>
     <string name="programmer_bit_description">Bit %1$d: %2$d</string>
     <string name="gesture_help_title">Key gestures</string>
-    <string name="gesture_help_body">Flick a key up for its upper function, or down for its lower function. Hold it to reveal both before choosing.\n\nFlick backspace up to undo an edit, or down to redo. These shortcuts apply to standard expression entry.\n\nTap the answer preview to accept it. Double-tap the expression to select text, then use a function or parentheses on that selection.\n\nChoose Labels in Settings to see both flick directions. You can reopen this guide from Settings at any time.</string>
+    <string name="gesture_help_body">Flick a key up for its upper function, or down for its lower function. Hold it to reveal both before choosing.\n\nFlick backspace up to undo an edit, or down to redo. These shortcuts apply to standard expression entry.\n\nTap the answer preview to accept it, or hold it to copy the value. Double-tap the expression to select text, then use a function or parentheses on that selection.\n\nChoose Labels in Settings to see both flick directions. You can reopen this guide from Settings at any time.</string>
     <string name="gesture_help_done">Got it</string>
     <string name="accessibility_back">Back</string>
     <string name="accessibility_more_options">More options</string>

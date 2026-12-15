@@ -271,7 +271,7 @@
     <string name="programmer_hide_bits">비트 숨기기</string>
     <string name="programmer_bit_description">비트 %1$d: %2$d</string>
     <string name="gesture_help_title">키 제스처</string>
-    <string name="gesture_help_body">키를 위로 쓸면 위쪽 함수가, 아래로 쓸면 아래쪽 함수가 실행됩니다. 길게 누르면 두 함수를 확인한 뒤 선택할 수 있습니다.\n\n백스페이스를 위로 쓸어 실행을 취소하거나 아래로 쓸어 다시 실행하세요. 이 단축 동작은 일반 수식 입력에서 작동합니다.\n\n결과 미리보기를 탭하여 확정하세요. 수식을 두 번 탭하여 텍스트를 선택한 뒤 함수나 괄호를 적용할 수 있습니다.\n\n설정에서 이름을 선택하면 위아래 함수를 모두 볼 수 있습니다. 설정에서 언제든 이 안내를 다시 열 수 있습니다.</string>
+    <string name="gesture_help_body">키를 위로 쓸면 위쪽 함수가, 아래로 쓸면 아래쪽 함수가 실행됩니다. 길게 누르면 두 함수를 확인한 뒤 선택할 수 있습니다.\n\n백스페이스를 위로 쓸어 실행을 취소하거나 아래로 쓸어 다시 실행하세요. 이 단축 동작은 일반 수식 입력에서 작동합니다.\n\n결과 미리보기를 탭하면 결과가 확정되고 길게 누르면 복사됩니다. 수식을 두 번 탭하여 텍스트를 선택한 뒤 함수나 괄호를 적용할 수 있습니다.\n\n설정에서 이름을 선택하면 위아래 함수를 모두 볼 수 있습니다. 설정에서 언제든 이 안내를 다시 열 수 있습니다.</string>
     <string name="gesture_help_done">확인</string>
     <string name="accessibility_back">뒤로</string>
     <string name="accessibility_more_options">옵션 더보기</string>

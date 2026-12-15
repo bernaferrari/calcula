@@ -24,6 +24,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import com.bernaferrari.calculator.resources.Res
+import com.bernaferrari.calculator.resources.tape_copy_result
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -59,6 +64,21 @@ internal fun entryStyle(size: TextUnit, family: FontFamily) = TextStyle(
 
 internal val EntrySteps = listOf(1f, 0.78f, 0.62f, 0.5f)
 
+@Composable
+private fun Modifier.copyAction(copy: (() -> Unit)?): Modifier {
+    if (copy == null) return this
+    val label = stringResource(Res.string.tape_copy_result)
+    return semantics { onLongClick(label) { copy(); true } }
+}
+
+@Composable
+internal fun Modifier.copyOnHold(copy: () -> Unit): Modifier {
+    val currentCopy by rememberUpdatedState(copy)
+    return copyAction(copy).pointerInput(Unit) {
+        detectTapGestures(onLongPress = { currentCopy() })
+    }
+}
+
 /**
  * The expression in the largest size that fits on one line, stepping down to a minimum and
  * wrapping beyond that. Draws its own blinking cursor; tap to move it.
@@ -75,6 +95,7 @@ internal fun ExpressionText(
     /** Where the selection sits on screen, for the copy/paste bar. */
     onAnchor: (Rect) -> Unit,
     radicals: List<RadicalSpan> = emptyList(),
+    onCopy: (() -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val rendered = remember(text, radicals) {
@@ -136,6 +157,7 @@ internal fun ExpressionText(
             measurer.measure("3", TextStyle(fontFamily = family, fontSize = fontSize * 0.3f))
         } else null
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        val currentCopy by rememberUpdatedState(onCopy)
         val currentOnTap by rememberUpdatedState(onTap)
         val currentOnSelect by rememberUpdatedState(onSelect)
         var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -158,12 +180,15 @@ internal fun ExpressionText(
             onTextLayout = { layout = it },
             modifier = Modifier
                 .fillMaxWidth()
+                .copyAction(onCopy)
                 .onGloballyPositioned { coordinates = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { position -> layout?.let { currentOnTap(it.getOffsetForPosition(position)) } },
                         onDoubleTap = { position -> layout?.let { currentOnSelect(it.wordAt(position)) } },
-                        onLongPress = { layout?.let { currentOnSelect(TextRange(0, it.layoutInput.text.length)) } },
+                        onLongPress = {
+                            currentCopy?.invoke() ?: layout?.let { currentOnSelect(TextRange(0, it.layoutInput.text.length)) }
+                        },
                     )
                 }
                 .pointerInput(Unit) {

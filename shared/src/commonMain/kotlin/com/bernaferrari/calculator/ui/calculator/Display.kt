@@ -4,7 +4,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
@@ -178,6 +177,7 @@ fun CalculatorDisplay(
     /** The status bar's height when the display runs up behind it; the tape scrolls under it. */
     topInset: Dp = 0.dp,
 ) {
+    val copyResult: (String) -> Unit = { haptics.longPress(); onCopy(it) }
     val shake = remember { Animatable(0f) }
     val reduceMotion = LocalReduceMotion.current
     val recentTapeState = rememberLazyListState()
@@ -242,6 +242,7 @@ fun CalculatorDisplay(
             if (state.rpn) {
                 RpnEntry(
                     state = state,
+                    onCopy = copyResult,
                     formatter = formatter,
                     maxFontSize = entryMaxFontSize,
                     onRecallMemory = { haptics.tap(); onRecallMemory() },
@@ -276,7 +277,7 @@ fun CalculatorDisplay(
                     onSelect = onSelect,
                     onCursorTick = haptics::tick,
                     onToggleAngle = { haptics.tap(); onToggleAngle() },
-                    onCopy = { haptics.heavy(); onCopy(it) },
+                    onCopy = copyResult,
                     onRecallMemory = { haptics.tap(); onRecallMemory() },
                     onEvaluate = onEvaluate,
                     onMoreDigits = onMoreDigits,
@@ -386,6 +387,7 @@ private fun LiveEntry(
                     .pointerInput(Unit) { detectTapGestures(onLongPress = { select(TextRange(0)) }) },
             )
         } else if (showExact && exactForm != null) {
+            val copyExact = { onCopy(exactForm.replace('⁄', '/')) }
             val exact = remember(exactForm, formatter) {
                 formatter.format(exactForm, 0, null, breakable = true)
                     .withRadicals(exactForm.replace('⁄', '÷'), 0, emptyList())
@@ -394,7 +396,7 @@ private fun LiveEntry(
             if (exactRadicals.isEmpty()) {
                 FitText(
                     "= $exactForm", entryStyle(maxFontSize, GoogleSansFlex).copy(color = colors.onSurface),
-                    maxSize = maxFontSize, minSize = 18.sp, modifier = Modifier.fillMaxWidth(),
+                    maxSize = maxFontSize, minSize = 18.sp, modifier = Modifier.fillMaxWidth().copyOnHold(copyExact),
                 )
             } else {
                 ExpressionText(
@@ -407,10 +409,11 @@ private fun LiveEntry(
                     onSelect = {},
                     onAnchor = {},
                     radicals = exactRadicals,
+                    onCopy = copyExact,
                 )
             }
         } else if (result != null && extended != null) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(digitsScroll), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().copyOnHold { onCopy(extended.text) }.horizontalScroll(digitsScroll), horizontalArrangement = Arrangement.End) {
                 Text(
                     (if (extended.approximate) "≈ " else "= ") + formatter.number(extended.text),
                     style = entryStyle(32.sp, GoogleSansFlex),
@@ -439,6 +442,7 @@ private fun LiveEntry(
                 onSelect = { select(it) },
                 onAnchor = { anchor = it },
                 radicals = radicals,
+                onCopy = if (entry.resultShown) ({ onCopy(entry.text) }) else null,
             )
         }
         val error = entry.error
@@ -491,26 +495,33 @@ private fun LiveEntry(
                     }
                 }
                 // Long answers shrink to fit rather than running off the edge.
-                entry.preview != null -> BasicText(
-                    (if (entry.previewApproximate) "≈ " else "= ") + formatter.number(entry.preview),
-                    style = TextStyle(
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Normal,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                    ),
-                    // Fit during measurement so the new value is visible on its first frame.
-                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp, stepSize = 1.sp),
-                    maxLines = 1,
-                    softWrap = false,
-                    // The answer you're after: tap it to take it, same as `=`.
-                    modifier = Modifier.weight(1f).padding(start = 12.dp).clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClickLabel = stringResource(Res.string.take_result),
-                        onClick = onEvaluate,
-                    ),
-                )
+                entry.preview != null -> Box(
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 44.dp)
+                        .combinedClickable(
+                            interactionSource = null,
+                            indication = null,
+                            hapticFeedbackEnabled = false,
+                            onClickLabel = stringResource(Res.string.take_result),
+                            onClick = onEvaluate,
+                            onLongClickLabel = stringResource(Res.string.tape_copy_result),
+                            onLongClick = { onCopy(entry.preview) },
+                        ),
+                ) {
+                    BasicText(
+                        (if (entry.previewApproximate) "≈ " else "= ") + formatter.number(entry.preview),
+                        style = TextStyle(
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Normal,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                        ),
+                        // Fit during measurement so the new value is visible on its first frame.
+                        autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp, stepSize = 1.sp),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }

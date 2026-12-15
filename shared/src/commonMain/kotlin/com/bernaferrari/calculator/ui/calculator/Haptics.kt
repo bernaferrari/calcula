@@ -24,6 +24,8 @@ class Haptics(
 
     fun tick() = perform(HapticFeedbackType.SegmentFrequentTick, null)
 
+    fun longPress() = perform(HapticFeedbackType.LongPress, null)
+
     fun heavy() = perform(HapticFeedbackType.LongPress, KeySound.Delete)
 
     fun confirm() = perform(HapticFeedbackType.Confirm, KeySound.Equals)

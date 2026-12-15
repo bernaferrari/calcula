@@ -88,6 +88,7 @@ internal fun RpnEntry(
     formatter: DisplayFormatter,
     maxFontSize: TextUnit,
     onRecallMemory: () -> Unit,
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -101,7 +102,7 @@ internal fun RpnEntry(
     ) {
         val above = state.stack.drop(1).take(3)
         above.indices.reversed().forEach { i ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(36.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(36.dp).copyOnHold { onCopy(above[i]) }) {
                 Text("yzt"[i].toString(), style = MaterialTheme.typography.titleMedium, color = colors.outline)
                 FitText(
                     formatter.number(above[i]),
@@ -126,6 +127,7 @@ internal fun RpnEntry(
                 selection = null,
                 onSelect = {},
                 onAnchor = {},
+                onCopy = { onCopy(x) },
             )
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -55,6 +55,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.click
+import com.bernaferrari.calculator.ui.calculator.CalculatorDisplay
+import com.bernaferrari.calculator.domain.input.NumericDisplay
+import com.bernaferrari.calculator.domain.input.ResultDisplay
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.foundation.layout.size
@@ -364,7 +369,7 @@ class ComposeSmokeTest {
         compose.setContent {
             CalculatorTheme {
                 Box(Modifier.size(300.dp), contentAlignment = Alignment.BottomEnd) {
-                    RpnEntry(CalculatorUiState(rpn = true, stack = stack.value), DisplayFormatter(), 48.sp, {})
+                    RpnEntry(CalculatorUiState(rpn = true, stack = stack.value), DisplayFormatter(), 48.sp, {}, {})
                 }
             }
         }
@@ -399,6 +404,76 @@ class ComposeSmokeTest {
         assertTrue(line.layoutInput.text.text.endsWith(formatter.number(entry.result)))
         assertEquals(1, line.lineCount)
         assertFalse(line.hasVisualOverflow)
+    }
+
+    @Test fun holdingPreviewCopiesWithoutEvaluatingAndTapStillEvaluates() {
+        val store = MemoryStringStore()
+        val dispatcher = UnconfinedTestDispatcher()
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, dispatcher), StoredPreferencesRepository(store, dispatcher),
+            SavedStateHandle(), dispatcher, CoroutineScope(dispatcher))
+        val clipboard = org.robolectric.RuntimeEnvironment.getApplication()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        compose.setContent {
+            CalculatorTheme { CalculatorScreen("", {}, {}, viewModel = vm) }
+        }
+        compose.runOnIdle { vm.onInsertText("1+1") }
+        val preview = compose.onNodeWithText("= 2")
+        preview.performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals("2", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            assertEquals("1+1", vm.state.value.text)
+            assertFalse(vm.state.value.resultShown)
+            assertTrue(vm.state.value.history.isEmpty())
+        }
+        preview.performTouchInput { click() }
+        compose.runOnIdle { assertTrue(vm.state.value.resultShown) }
+        clipboard.clearPrimaryClip()
+        compose.onNodeWithText("= 2").performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals("2", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            assertTrue(vm.state.value.resultShown)
+        }
+    }
+
+    @Test fun holdingAnswersCopiesOnlyTheDisplayedValue() {
+        val copied = mutableListOf<String>()
+        val state = mutableStateOf(CalculatorUiState(text = "1÷3", preview = "0.333", previewApproximate = true))
+        val formatter = DisplayFormatter()
+        compose.setContent {
+            CalculatorTheme {
+                CalculatorDisplay(
+                    state.value, formatter, rememberHaptics({ false }), kotlinx.coroutines.flow.emptyFlow(),
+                    onCursorMoved = {}, onReplace = { _, _, _ -> }, onSelect = {}, onToggleAngle = {},
+                    onCopy = { copied.add(it) }, onUseResult = {}, onEditExpression = null, onDeleteEntry = {},
+                    onClearHistory = {}, modifier = Modifier.size(300.dp),
+                )
+            }
+        }
+        compose.onNodeWithText("≈ " + formatter.number("0.333")).performTouchInput { longClick() }
+        val decimal = NumericDisplay("0.333", approximate = true)
+        val extended = NumericDisplay("0." + "3".repeat(40), approximate = true)
+        compose.runOnIdle {
+            state.value = CalculatorUiState(text = decimal.text, resultShown = true,
+                resultDisplay = ResultDisplay(decimal, "1⁄3", false), extendedDisplay = extended)
+        }
+        compose.onNodeWithText("≈ " + formatter.number(extended.text)).performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Show exact form").performClick()
+        compose.onNodeWithText("= 1⁄3").performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(listOf(decimal.text, extended.text, "1/3"), copied) }
+    }
+
+    @Test fun holdingRpnRowsCopiesTheirOwnValues() {
+        val copied = mutableListOf<String>()
+        compose.setContent {
+            CalculatorTheme {
+                RpnEntry(CalculatorUiState(rpn = true, stack = listOf("8", "7", "6")),
+                    DisplayFormatter(), 48.sp, onRecallMemory = {}, onCopy = { copied.add(it) })
+            }
+        }
+        for (number in listOf("7", "6", "8")) {
+            compose.onNodeWithText(number).performTouchInput { longClick() }
+        }
+        compose.runOnIdle { assertEquals(listOf("7", "6", "8"), copied) }
     }
 
     @Test fun equalsReplacesThePreviewWithoutOverlappingEntries() {
