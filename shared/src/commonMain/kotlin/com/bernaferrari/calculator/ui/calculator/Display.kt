@@ -216,7 +216,7 @@ fun CalculatorDisplay(
                 formatter = formatter,
                 state = tapeState,
                 onUseResult = { haptics.tap(); onUseResult(it) },
-                onEditExpression = onEditExpression,
+                onEditExpression = onEditExpression?.let { edit -> { haptics.tap(); edit(it) } },
                 onDeleteEntry = onDeleteEntry,
                 onClearAll = onClearHistory,
                 onCopy = onCopy,

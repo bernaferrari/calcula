@@ -60,6 +60,8 @@ import androidx.compose.ui.test.click
 import com.bernaferrari.calculator.ui.calculator.CalculatorDisplay
 import com.bernaferrari.calculator.domain.input.NumericDisplay
 import com.bernaferrari.calculator.domain.input.ResultDisplay
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.foundation.layout.size
@@ -505,6 +507,56 @@ class ComposeSmokeTest {
         }
     }
 
+    @Test fun tappingHistoryRestoresTheExpressionWithALivePreviewAndUndo() {
+        val store = MemoryStringStore()
+        val dispatcher = UnconfinedTestDispatcher()
+        val vm = CalculatorViewModel(StoredHistoryRepository(store, dispatcher), StoredPreferencesRepository(store, dispatcher),
+            SavedStateHandle(), dispatcher, CoroutineScope(dispatcher))
+        compose.setContent {
+            CalculatorTheme { CalculatorScreen("", {}, {}, viewModel = vm) }
+        }
+        compose.runOnIdle { vm.onInsertText("2+3"); vm.onKey(Key.EQUALS) }
+        compose.runOnIdle { vm.loadExpression("7×4") }
+        compose.onNodeWithText("2+3").performClick()
+        compose.runOnIdle {
+            assertEquals("2+3", vm.state.value.text)
+            assertEquals("5", vm.state.value.preview)
+            assertFalse(vm.state.value.resultShown)
+            assertEquals(1, vm.state.value.history.size)
+            vm.onKey(Key.UNDO)
+        }
+        compose.runOnIdle { assertEquals("7×4", vm.state.value.text) }
+    }
+
+    @Test fun historySwipesReuseOnceThenResetAndDeleteOnlyToTheLeft() {
+        val entry = CalculationHistory(expression = "2+3", result = "5")
+        val actions = mutableListOf<String>()
+        val rpn = mutableStateOf(false)
+        val formatter = DisplayFormatter()
+        compose.setContent {
+            CalculatorTheme {
+                Tape(listOf(entry), formatter, rememberLazyListState(), expanded = false, hideNewestResult = false,
+                    onUseResult = { actions.add(it.result) },
+                    onEditExpression = if (rpn.value) null else { item -> actions.add(item.expression) },
+                    onDeleteEntry = { actions.add("delete") }, onClearAll = {}, onCopy = {},
+                    modifier = Modifier.size(300.dp))
+            }
+        }
+        val row = compose.onNodeWithText("2+3")
+        row.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        row.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        row.performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(listOf("5", "5", "2+3"), actions)
+            rpn.value = true
+        }
+        row.performTouchInput { click() }
+        row.performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals(listOf("5", "5", "2+3", "5", "delete"), actions) }
+    }
+
     @Test fun historyDeleteAndUndoRestoresEntry() {
         val store = MemoryStringStore()
         val prefs = StoredPreferencesRepository(store, UnconfinedTestDispatcher())
@@ -525,8 +577,7 @@ class ComposeSmokeTest {
         compose.runOnIdle {
             assertEquals(1, vm.state.value.history.size)
         }
-        val entry = vm.state.value.history.first()
-        vm.onDeleteEntry(entry)
+        compose.onNodeWithText("1+2").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         compose.runOnIdle {
             assertEquals(0, vm.state.value.history.size)
@@ -537,6 +588,8 @@ class ComposeSmokeTest {
         compose.runOnIdle {
             assertEquals(1, vm.state.value.history.size)
         }
+        compose.onNodeWithText("1+2").performTouchInput { click() }
+        compose.runOnIdle { assertEquals("1+2", vm.state.value.text) }
     }
 
     @Test fun focusedFlickKeySupportsKeyboardAndAccessibilityActions() {

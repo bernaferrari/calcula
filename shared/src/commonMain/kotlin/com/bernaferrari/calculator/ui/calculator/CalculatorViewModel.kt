@@ -560,7 +560,7 @@ class CalculatorViewModel(
         setState(calc.value.copy(editor = ExpressionEditor.replaceRange(calc.value.editor, start, end, text), resultShown = false, error = null, selection = null))
     }
 
-    /** Tapping an entry on the tape drops its result where the cursor is. */
+    /** Inserts the saved result at the cursor or pushes it onto the RPN stack. */
     fun onUseResult(entry: CalculationHistory) {
         if (settings.value.rpn) {
             val number = if (entry.resultOperand == null) entry.exactResult?.replace('⁄', '÷') ?: entry.result else entry.result

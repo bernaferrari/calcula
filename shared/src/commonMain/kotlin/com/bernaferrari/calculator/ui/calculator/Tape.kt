@@ -38,7 +38,10 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,8 +97,8 @@ private sealed interface DayLabel {
 
 /**
  * Past calculations, newest at the bottom right above the live entry. In history mode the tape
- * takes the whole screen and gains day headers and a clear button. Tap to reuse a result,
- * swipe left to delete, hold for more.
+ * takes the whole screen and gains day headers and a clear button. Tap to edit a calculation,
+ * swipe right to reuse its result, swipe left to delete, or hold for more.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -254,23 +257,47 @@ private fun TapeEntry(
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var noting by remember { mutableStateOf(false) }
-    val dismiss = rememberSwipeToDismissBoxState()
+    val useResult = stringResource(Res.string.take_result)
+    val tap = onEditExpression ?: onUseResult
+    val tapLabel = if (onEditExpression != null) stringResource(Res.string.tape_edit) else useResult
+    // A swipe is a one-shot action. Restoring a dismissed state could replay it on rotation.
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val dismiss = remember(LocalDensity.current) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
+    LaunchedEffect(dismiss, dismiss.settledValue) {
+        when (dismiss.settledValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                onUseResult(entry)
+                dismiss.reset()
+            }
+            SwipeToDismissBoxValue.EndToStart -> onDeleteEntry(entry)
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
     SwipeToDismissBox(
         state = dismiss,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) onDeleteEntry(entry) },
+        enableDismissFromStartToEnd = onEditExpression != null,
         backgroundContent = {
+            val reuse = dismiss.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             Row(
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = if (reuse) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize().background(colors.errorContainer).padding(horizontal = 24.dp),
+                modifier = Modifier.fillMaxSize()
+                    .background(if (reuse) colors.primaryContainer else colors.errorContainer)
+                    .padding(horizontal = 24.dp),
             ) {
-                Icon(Icons.Outlined.Delete, contentDescription = null, tint = colors.onErrorContainer)
+                if (reuse) {
+                    Text(useResult, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+                } else {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = colors.onErrorContainer)
+                }
             }
         },
         modifier = modifier,
     ) {
-        Column(Modifier.background(colors.surface)) {
+        Column(
+            Modifier.fillMaxWidth().background(colors.surface)
+                .combinedClickable(onClickLabel = tapLabel, onClick = { tap(entry) }, onLongClick = { menu = true }),
+        ) {
             // The person's note sits just above its calculation, in the accent, like a label on a receipt.
             entry.note?.let {
                 Text(
@@ -289,7 +316,6 @@ private fun TapeEntry(
                 itemVerticalAlignment = Alignment.Bottom,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = { onUseResult(entry) }, onLongClick = { menu = true })
                     .padding(horizontal = 24.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -329,7 +355,7 @@ private fun TapeEntry(
                         )
                     }
                     if (onEditExpression != null) {
-                        DropdownMenuItem(text = { Text(stringResource(Res.string.tape_edit)) }, onClick = { menu = false; onEditExpression(entry) })
+                        DropdownMenuItem(text = { Text(useResult) }, onClick = { menu = false; onUseResult(entry) })
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (entry.note == null) Res.string.tape_note_add else Res.string.tape_note_edit)) },

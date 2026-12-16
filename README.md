@@ -52,6 +52,7 @@ History gets its own pane on tablets and foldables, keeping previous calculation
 
 - **Flick up or down** on a key for its scientific functions. Hold it to reveal both.
 - **Tap the answer preview** to accept it, or **hold it** to copy the value and keep editing.
+- **Tap a history row** to edit the calculation. Swipe right to insert its result or left to delete it. In RPN mode, tap to reuse the result.
 - **Double-tap the expression** to select, then apply a function or parentheses to that selection.
 - **Flick backspace up or down** to undo or redo.
 
